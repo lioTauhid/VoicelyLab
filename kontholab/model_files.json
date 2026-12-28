@@ -1,0 +1,359 @@
+{
+ "pocket-tts": {
+  "repo": "csukuangfj2/sherpa-onnx-pocket-tts-2026-01-26",
+  "revision": "5a22659f9d846e970383c8efdb80d9b705a191ee",
+  "files": [
+   [
+    "LICENSE",
+    18655,
+    "fe7b4ce83b8381cc5b216bbb4af73c570688d1b819c73bbaed8ca401f4677cd6"
+   ],
+   [
+    "decoder.onnx",
+    41478706,
+    "f267880fde6c58b17b0a8f3647eaf8dcfad321f833f32d583ebc2fb2d1a15f10"
+   ],
+   [
+    "encoder.onnx",
+    72713165,
+    "e8f2f6d301ffb96e398b138a7dc6d3038622d236044636b73d920bab85890260"
+   ],
+   [
+    "lm_flow.onnx",
+    39097094,
+    "79c013a554a54e63319c33c0cc8830cbbedc9b7e448ae7e26f7923ae11f9873e"
+   ],
+   [
+    "lm_main.onnx",
+    302742148,
+    "255d1a9263c5abdf36034abfc19c11d21cc5f40f0f87d8361288e972cbd5c578"
+   ],
+   [
+    "text_conditioner.onnx",
+    16388343,
+    "0b84e837d7bfaf2c896627b03e3f080320309f37f4fc7df7698c644f7ba5e6b1"
+   ],
+   [
+    "token_scores.json",
+    123616,
+    "5be2f278caf9b9800741f0fd82bff677f4943ec764c356f907213434b622d958"
+   ],
+   [
+    "vocab.json",
+    69478,
+    "6fb646346cf931016f70c4921aab0900ce7a304b893cb02135c74e294abfea01"
+   ]
+  ]
+ },
+ "chatterbox": {
+  "repo": "ResembleAI/chatterbox",
+  "revision": "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18",
+  "files": [
+   [
+    "conds.pt",
+    107374,
+    "6552d70568833628ba019c6b03459e77fe71ca197d5c560cef9411bee9d87f4e"
+   ],
+   [
+    "s3gen.safetensors",
+    1056484620,
+    "2b78103c654207393955e4900aac14a12de8ef25f4b09424f1ef91941f161d4e"
+   ],
+   [
+    "t3_cfg.safetensors",
+    2129653744,
+    "914cb1696f47527fe8852ca8f1fe1fa63cb34f76f9c715e84e067b744dd0da81"
+   ],
+   [
+    "tokenizer.json",
+    25470,
+    "d71e3a44eabb1784df9a68e9f95b251ecbf1a7af6a9f50835856b2ca9d8c14a5"
+   ],
+   [
+    "ve.safetensors",
+    5695784,
+    "f0921cab452fa278bc25cd23ffd59d36f816d7dc5181dd1bef9751a7fb61f63c"
+   ]
+  ]
+ },
+ "chatterbox-bangla": {
+  "repo": "Banglabox/chatterbox-bangla-tts",
+  "revision": "7c3bf8b129050c2c3f3feacd3c90d60dd5e973fc",
+  "files": [
+   [
+    "checkpoint/NEW_VOCAB_SIZE.txt",
+    4,
+    "0e1a3aec7fd93fa52fea73290fec50e6cf62fb1fa6d03b9ebc0a0a3272232339"
+   ],
+   [
+    "checkpoint/adapter/adapter_config.json",
+    1025,
+    "09b0c7868320f3ab66e3e8bd3ff3e61a06def385efcfa1c3373924f61054cae3"
+   ],
+   [
+    "checkpoint/adapter/adapter_model.safetensors",
+    292101096,
+    "1441a2e1e2d5b03781ca3c6d685121896b86fecc9c2de2a820db8056b07269d1"
+   ],
+   [
+    "pretrained_models/tokenizer.json",
+    48567,
+    "bc96d8a8eddcdd0639076b6e7303f876d0a3465107d6b8dc1165b49aeb11621f"
+   ]
+  ]
+ },
+ "omnivoice": {
+  "repo": "k2-fsa/OmniVoice",
+  "revision": "3fc979d1cd72492cd679c5ac2611e0d7ac047ba1",
+  "files": [
+   [
+    "audio_tokenizer/config.json",
+    2531,
+    "eefb20806f7104e77c9a5277c9df0f9bb8826b08eb1d4e8ab2b9829b6ef9fac1"
+   ],
+   [
+    "audio_tokenizer/model.safetensors",
+    805665628,
+    "fe7c5e8785e0a05833e1bfc3e002ec7f55af21e306b2e7154a448c1f54ccfb0d"
+   ],
+   [
+    "audio_tokenizer/preprocessor_config.json",
+    206,
+    "ae61eea88558608ee2fa86d2aec9fce8d99a5ff75d09cb7651ccce21ae1d9084"
+   ],
+   [
+    "chat_template.jinja",
+    4168,
+    "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8"
+   ],
+   [
+    "config.json",
+    2238,
+    "5e359117e13b420c5e0c925d4aba650d624767131f1d1746928f8b850d5dc372"
+   ],
+   [
+    "model.safetensors",
+    2450344112,
+    "730839316de585f4c8298ec0e1712efc10fb19c6fa4e36eb741cb8d51ebcf6aa"
+   ],
+   [
+    "tokenizer.json",
+    11423986,
+    "408f669b7e2b045fdf54201d815bd364e6667dbd845115da81239c40bc6dcfd1"
+   ],
+   [
+    "tokenizer_config.json",
+    533,
+    "49f78845596a82bf15c83673794bdf9f76f812b11f60ab6a2239d9be65b00676"
+   ]
+  ]
+ },
+ "speaker-check": {
+  "repo": "csukuangfj/speaker-embedding-models",
+  "revision": "7829dca2f727a909e19d85983779c16db91a8f98",
+  "files": [
+   [
+    "wespeaker_en_voxceleb_resnet34_LM.onnx",
+    26530589,
+    "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b"
+   ]
+  ]
+ },
+ "transcriber": {
+  "repo": "csukuangfj2/sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12",
+  "revision": "6fc542a3b0661c8278cca1230c34deb989f31202",
+  "files": [
+   [
+    "LICENSE",
+    581,
+    "a70a523bafbb595c2844104feb313d204904dac91c3d186c05f22a10a71c7a94"
+   ],
+   [
+    "model.int8.onnx",
+    365352120,
+    "e7c4e54ee4c4c47829cc6667d5d00ed8ea7bef1dcfeef0fce766f77752a2726c"
+   ],
+   [
+    "tokens.txt",
+    86423,
+    "a7a044c52cb29cbe8b0dc1953e92cefd4ca16b0ed968177b6beab21f9a7d0b31"
+   ]
+  ]
+ },
+ "transcriber-bn": {
+  "repo": "csukuangfj2/sherpa-onnx-streaming-zipformer-bn-vosk-2026-02-09",
+  "revision": "a7c3c1547450a7c546c876be9ca8a6ab54464423",
+  "files": [
+   [
+    "encoder.onnx",
+    90994145,
+    "779f2412d6fa56f76be9fe71349cdf3edd10434ae9b1fc5e49834fb904320516"
+   ],
+   [
+    "decoder.onnx",
+    2093080,
+    "fc03e8ca154593b95748198a56de115d4e6048d97c41692f93dfefb05f3693b4"
+   ],
+   [
+    "joiner.onnx",
+    1026462,
+    "1df7319f4f9c36d7130cacaf629e1d52e904070e7a14bca9d4f209edeb162da6"
+   ],
+   [
+    "tokens.txt",
+    6252,
+    "6f3a4d64d7da07e7dd7f3fd679e07607be3ec149d1b807726dbb8bbcc80a9fe1"
+   ]
+  ]
+ },
+ "llama-mac": {
+  "repo": "https://github.com/ggml-org/llama.cpp",
+  "revision": "b13718",
+  "files": [
+   [
+    "llama-b13718-bin-macos-arm64.tar.gz",
+    17924462,
+    "51e7cdb802fd2cf885bee0ef85ae0af97c4d39527b25d0cc19825ac86fbfd852"
+   ]
+  ]
+ },
+ "llama-windows": {
+  "repo": "https://github.com/ggml-org/llama.cpp",
+  "revision": "b13718",
+  "files": [
+   [
+    "llama-b13718-bin-win-cpu-x64.zip",
+    27791604,
+    "ca89c205048e38ec40f2408b8b9d1b5092db20c12e1ad4c71596c2c6f96a5c78"
+   ]
+  ]
+ },
+ "llama-linux": {
+  "repo": "https://github.com/ggml-org/llama.cpp",
+  "revision": "b13718",
+  "files": [
+   [
+    "llama-b13718-bin-ubuntu-x64.tar.gz",
+    24831735,
+    "0aeb71e7a2227da4e52ce64b9af50a5eb7d232730f846cd3d586392cbd50e0ff"
+   ]
+  ]
+ },
+ "zonos3-mini": {
+  "repo": "ggml-org/ZONOS3-Mini-GGUF",
+  "revision": "932e429e3c75b5eda8325bf9c21f6c3d2b3059e2",
+  "files": [
+   [
+    "ZONOS3-Mini-Q8_0.gguf",
+    854726208,
+    "60568efc88e2f9231f4f5c061e246421f575986642d72ab9ae68f77d6cf76be4"
+   ],
+   [
+    "mmproj-ZONOS3-Mini-F32.gguf",
+    1142502880,
+    "aeeb92325b4b6927bef656390b78e1246148065f947d8b59c2663557a809414d"
+   ]
+  ]
+ },
+ "voxcpm2": {
+  "repo": "ggml-org/VoxCPM2-GGUF",
+  "revision": "7ea3060b0878d56dc14325b24daadd18de7a943c",
+  "files": [
+   [
+    "VoxCPM2-Q8_0.gguf",
+    1565764064,
+    "b09cd3afab454f23922632fd474aa0d5d667e128e8bf36e81e77ec7e71fac64b"
+   ],
+   [
+    "mmproj-VoxCPM2-BF16.gguf",
+    2007741504,
+    "2d0be367461d11e12a8544487491936a8f1d61d70d5313bb25dd50a4693be2ee"
+   ]
+  ]
+ },
+ "fish-s2-pro": {
+  "repo": "ggml-org/s2-pro-GGUF",
+  "revision": "9328989ae2daa49da5ae2da76d63c75a06f26c25",
+  "files": [
+   [
+    "mmproj-s2-pro-BF16.gguf",
+    2045798720,
+    "ecb53fd8d0ca3df51b92983bbb5b69da2589a1e30dceb3da02dd5c04f16ab883"
+   ],
+   [
+    "s2-pro-Q8_0.gguf",
+    4290962464,
+    "b7dc9183a192b2a0314d938fa7ead37ed8527fd55800d213681a8fdd07be21d6"
+   ]
+  ]
+ },
+ "openvoice-v2": {
+  "repo": "myshell-ai/OpenVoiceV2",
+  "revision": "f36e7edfe1684461a8343844af60babc2efbb727",
+  "files": [
+   [
+    "base_speakers/ses/en-default.pth",
+    1783,
+    "e4139de3bc2ea162f45a5a5f9559b710686c9689749b5ab8945ee5e2a082d154"
+   ],
+   [
+    "converter/checkpoint.pth",
+    131320490,
+    "9652c27e92b6b2a91632590ac9962ef7ae2b712e5c5b7f4c34ec55ee2b37ab9e"
+   ],
+   [
+    "converter/config.json",
+    838,
+    "9dfff60350b8c63f2c664efd92a61b2516efb22671466960f0e5dfebd881fa47"
+   ]
+  ]
+ },
+ "melo-tts-en": {
+  "repo": "csukuangfj/vits-melo-tts-en",
+  "revision": "9969cf40233d9ee504a6e1cde8aee9bab3ecf985",
+  "files": [
+   [
+    "LICENSE",
+    1053,
+    "88a50e5a02bbc2a5c2f084dc19da751aa97b1690f5fda76cd8005c8634d1ca70"
+   ],
+   [
+    "lexicon.txt",
+    4814824,
+    "d9180223df27dc6addafbcc2a4236388ebd170d22df89ac7008a24448d37906b"
+   ],
+   [
+    "model.onnx",
+    170604201,
+    "5f72fbbc4105b008de8141049c0535b7a99a527ddb80fcbc0c0ac8a046997544"
+   ],
+   [
+    "tokens.txt",
+    1440,
+    "96026b19956133d23b7048c0e75466d061f31dea4e848315689259876b531376"
+   ]
+  ]
+ },
+ "wavmark": {
+  "repo": "M4869/WavMark",
+  "revision": "0ad3c7b74f641bddb61f6b85cdf2de0d93a5bfef",
+  "files": [
+   [
+    "step59000_snr39.99_pesq4.35_BERP_none0.30_mean1.81_std1.81.model.pkl",
+    10019039,
+    "7a3d873d115c2c644685fb4cf109bdb299718296b88c871d3cf1c8e4cbc13144"
+   ]
+  ]
+ },
+ "cleaner": {
+  "repo": "https://github.com/k2-fsa/sherpa-onnx",
+  "revision": "speech-enhancement-models",
+  "files": [
+   [
+    "dpdfnet2_48khz_hr.onnx",
+    10596848,
+    "0b399f8a58dc4d70d8cd97541f5c39869406145193b957d00a03b66070944928"
+   ]
+  ]
+ }
+}

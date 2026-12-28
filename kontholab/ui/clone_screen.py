@@ -1,0 +1,289 @@
+"""The Clone screen: the chosen voice, the text, the models beside them, and the samples below."""
+
+import sys
+
+from PySide6.QtCore import QEasingCurve, QVariantAnimation, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import QSizePolicy, QWidget
+
+from .. import catalog, results
+from ..text import guess_language
+from . import processes, theme, widgets
+from .library import Library
+from .models import Models, ModelsPanel
+from .options import SPEEDS, Options
+from .samples import SampleCard, SampleRow, SamplesView
+from .settings_screen import FinishCheck, WordsCheck
+from .voice_stage import VoiceStage
+from .widgets import Button, IfRoom, Select, TextBox, column, label, panel, row
+
+SAMPLES = {
+    "bn": "এই কথাগুলো আমি বলিনি, আমার কণ্ঠ থেকে কম্পিউটার তৈরি করেছে। শুনে কি আমার মতোই লাগছে?",
+    "en": "I never said these words. A computer made them from a few seconds of my voice. Does it sound like me?",
+}
+MAX_TEXT = 5000
+
+
+class CloneScreen(QWidget):
+    new_voice = Signal()
+
+    def __init__(self, library: Library, models: Models, runner: processes.Runner, options: Options):
+        super().__init__()
+        self.setObjectName("page")
+        self._library, self._options, self.runner = library, options, runner
+        self._rows: dict[processes.Job, SampleRow] = {}  # of the samples being made
+        self._cards: dict[processes.Job, SampleCard] = {}
+
+        self.stage = VoiceStage(library)
+        self.stage.new.connect(self.new_voice)
+        self.stage.toggle.clicked.connect(lambda: self._refresh())
+        self.samples = SamplesView(library)
+        content = QWidget()
+        page = column(content, (24, 20, 24, 24), 16)
+        page.addWidget(self.stage)
+        page.addWidget(self._build_text())
+        page.addWidget(self.samples)
+        page.addStretch(1)
+        self._area = widgets.scroll(content)
+        layout = row((self._area, 1), gap=0)
+        layout.addWidget(self._build_side(models))
+        self.setLayout(layout)
+        self._restore()
+
+        library.listed.connect(self._refresh)
+        library.updated.connect(lambda _: self._refresh())
+        models.changed.connect(self._refresh)
+        runner.loading.connect(lambda job: self._rows[job].loading())
+        runner.progress.connect(lambda job, fraction: self._rows[job].working(fraction))
+        runner.done.connect(self._on_done)
+        runner.failed.connect(self._on_failed)
+        runner.finished.connect(self._on_finished)
+        self._text_changed()
+
+    # ----- layout -----
+
+    def _build_text(self) -> QWidget:
+        self.text = TextBox(
+            "Text to speak", "composer", "Type or paste what the voice should say", bare=True, most=MAX_TEXT
+        )
+        self.text.grow(112, 34 * 6)
+        self.text.textChanged.connect(self._text_changed)
+        self.language = Select("Language")
+        self.language.addItem("", "")
+        for code, name in catalog.LANGUAGES.items():
+            self.language.addItem(name, code)
+        self.language.currentIndexChanged.connect(self._language_chosen)
+        self.speed = Select("Speed", "Speed")
+        for name, speed in SPEEDS.items():
+            self.speed.addItem(name, speed)
+        self.speed.currentTextChanged.connect(lambda name: self._options.put("speed", name))
+        pause = Button("Add a pause", "link")
+        pause.setToolTip(
+            "Puts [pause 1s] where the cursor is. Change the number for a longer or shorter one.\n"
+            "An empty line makes a pause too."
+        )
+        pause.clicked.connect(self.add_pause)
+        self._count = IfRoom()
+        frame = panel()
+        layout = column(frame, (20, 16, 20, 14), 10)
+        layout.addWidget(self.text)
+        layout.addLayout(row(self.language, self.speed, pause, (self._count, 1)))
+        return frame
+
+    def _build_side(self, models: Models) -> QWidget:
+        side = panel("inspector")
+        side.setFixedWidth(312)
+        self.models = ModelsPanel(models)
+        self.finish = FinishCheck(self._options, "Studio finish")
+        self.check = WordsCheck(self._options, self._library, "Speak unclear parts again")
+        key = "⌘ Return" if sys.platform == "darwin" else "Ctrl+Enter"
+        self.generate = Button("Generate", "primary", hint=key, large=True)
+        self.generate.clicked.connect(self._generate)
+        for keys in ("Ctrl+Return", "Ctrl+Enter"):  # the large key, and the one beside the numbers
+            QShortcut(QKeySequence(keys), self, activated=self.generate.click)
+        self.stop = Button("Stop", icon="stop", large=True)
+        self.stop.clicked.connect(self._stop)
+        self.stop.hide()
+        for wide in (self.generate, self.stop):
+            wide.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.hint = label(role="caption", wrap=True)
+        foot = column(margins=(16, 12, 16, 16), gap=8)
+        for part in (self.finish, self.check, self.generate, self.stop, self.hint):
+            foot.addWidget(part)
+        layout = column(side, (1, 0, 0, 0))
+        layout.addWidget(widgets.scroll(self.models, "onsurface"), 1)
+        layout.addWidget(widgets.line())
+        layout.addLayout(foot)
+        return side
+
+    # ----- the text -----
+
+    def add_pause(self) -> None:
+        self.text.insertPlainText(" [pause 1s] ")
+        self.text.setFocus()
+
+    @property
+    def language_code(self) -> str:
+        return self.language.currentData() or guess_language(self.text.toPlainText())
+
+    def _language_chosen(self) -> None:
+        wanted = self.language.currentData()
+        if wanted in SAMPLES and self.text.toPlainText() in SAMPLES.values():
+            self.text.setPlainText(SAMPLES[wanted])  # nothing of the user's own is there yet
+        self._text_changed()
+
+    def _text_changed(self) -> None:
+        text = self.text.toPlainText()
+        self.language.setItemText(0, f"Detected: {catalog.LANGUAGES[guess_language(text)]}")
+        count = len(text.strip())
+        self._count.setText(f"{count} character{'s' * (count != 1)}")
+        self.models.set_language(self.language_code)
+        self._refresh()
+
+    # ----- what can run right now -----
+
+    def plan(self) -> tuple[list[catalog.Model], str]:
+        """The models that would run now, and what the user should know or do first."""
+        voice = self._library.voice
+        rows = list(self.models.rows.values())
+        if voice is None:
+            return [], "Add your voice first."
+        if self._library.is_cleaning(voice):
+            return [], "One moment: the recording is being cleaned."
+        if not self.text.toPlainText().strip():
+            return [], "Type something for the voice to say."
+        chosen = [row.model for row in rows if row.chosen]
+        if not chosen:
+            if any(row.usable for row in rows):
+                return [], "Tick at least one model."
+            return [], f"Download a model that speaks {catalog.LANGUAGES[self.language_code]} first."
+        if not voice.transcript:
+            silent = [model for model in chosen if model.needs_transcript]
+            chosen = [model for model in chosen if not model.needs_transcript]
+            if silent:
+                names, verb = " and ".join(model.name for model in silent), "needs" if len(silent) == 1 else "need"
+                how = "Press Show words to fill them in." if self.stage.words.isHidden() else "Fill them in above."
+                return chosen, f"{names} also {verb} the words spoken in your clip. {how}"
+        return chosen, ""
+
+    def _refresh(self) -> None:
+        models, note = self.plan()
+        self.generate.setEnabled(bool(models) and not self.runner.busy)
+        self.generate.setText(f"Generate {len(models)} samples" if len(models) > 1 else "Generate")
+        self.hint.setText("" if self.runner.busy else note)
+        self.hint.setVisible(bool(self.hint.text()))
+
+    # ----- generating -----
+
+    def _generate(self) -> None:
+        models, _ = self.plan()
+        if not models or self.runner.busy:
+            return
+        voice, text = self._library.voice, self.text.toPlainText().strip()
+        cleaned = voice.wav != voice.original
+        speed = self.speed.currentData()
+        run = results.new_run(text, voice.name + ", cleaned" * cleaned, speed, voice.id, [m.id for m in models])
+        card = self.samples.add(run, models)
+        self._follow(card)
+        self._library.mark_used(voice)
+        jobs = [
+            processes.Job(
+                model,
+                self._options.get("device"),
+                {
+                    "text": text,
+                    "language": self.language_code,
+                    "reference": str(voice.wav),
+                    "transcript": voice.transcript,
+                    "speed": run.speed,
+                    "output": str(run.wav(model.id)),
+                    "finish": self.finish.isChecked(),
+                    "check": self.check.box.isChecked(),
+                },
+            )
+            for model in models
+        ]
+        for job in jobs:
+            # What counts is how alike the sample is to the real voice, so not to the cleaned copy.
+            card.rows[job.model.id].made_from(job, voice.original)
+        self._start(card, jobs)
+        self.show_newest()
+
+    def _follow(self, card: SampleCard) -> None:
+        for sample in card.rows.values():
+            sample.retry.connect(lambda sample, card=card: self._retry(card, sample))
+
+    def _retry(self, card: SampleCard, sample: SampleRow) -> None:
+        """Ask the same model for the same words in the same voice once more."""
+        if not self.runner.busy:
+            card.run.folder.mkdir(parents=True, exist_ok=True)  # it is gone when nothing came of the first try
+            sample.waiting()
+            self._start(card, [sample.job])
+
+    def _start(self, card: SampleCard, jobs: list[processes.Job]) -> None:
+        for job in jobs:
+            self._rows[job], self._cards[job] = card.rows[job.model.id], card
+        card.set_busy(True)
+        self.runner.start(jobs)
+        self.generate.hide()
+        self.stop.show()
+        self._refresh()
+
+    def show_newest(self) -> None:
+        """Bring the samples into view; they start below the text."""
+        bar = self._area.verticalScrollBar()
+        before = bar.value()
+
+        def move(share: float) -> None:  # measured at every step: the new card is still finding its place
+            bar.setValue(round(before + (self.samples.y() - 16 - before) * share))
+
+        motion = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=1 if theme.calm() else 280)
+        motion.setEasingCurve(QEasingCurve.Type.OutCubic)
+        motion.valueChanged.connect(move)
+        motion.start(QVariantAnimation.DeletionPolicy.DeleteWhenStopped)
+
+    def _on_done(self, job: processes.Job, figures: dict) -> None:
+        card, sample = self._cards[job], self._rows[job]
+        run = card.run
+        result = results.Result(job.model.id, **{key: value for key, value in figures.items() if key != "event"})
+        run.results.append(result)
+        run.save()
+        sample.finished(result, new=True)
+
+        def compared(value):
+            if value is not None and run.folder.is_dir():
+                result.match = round(value, 3)
+                run.save()
+                sample.show_match(result.match)
+                card.show_best()
+
+        processes.listen(self, "match", sample.source, run.wav(job.model.id), then=compared)
+
+    def _on_failed(self, job: processes.Job, message: str, details: str) -> None:
+        self._rows[job].failed(message, details)
+
+    def _stop(self) -> None:
+        for sample in self._rows.values():
+            if sample.result is None and not sample.has_failed:
+                sample.stopped()
+        self.runner.cancel()
+
+    def _on_finished(self) -> None:
+        for card in set(self._cards.values()):
+            card.set_busy(False)
+            if not card.run.results:
+                card.run.delete()  # nothing was saved; the card stays so its message can be read
+        self._rows.clear()
+        self._cards.clear()
+        self.stop.hide()
+        self.generate.show()
+        self._refresh()
+
+    # ----- opening and closing -----
+
+    def _restore(self) -> None:
+        self.text.setPlainText(self._options.get("text") or SAMPLES["bn"])
+        self.speed.setCurrentIndex(max(0, self.speed.findText(self._options.get("speed"))))
+
+    def shut(self) -> None:
+        self._options.put("text", self.text.toPlainText())

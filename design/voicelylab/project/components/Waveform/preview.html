@@ -1,0 +1,15 @@
+<!-- @dsCard group="Sound" height=250 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Preview</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600&display=swap"></head>
+<body>
+<div id="root" class="vl vl-col"></div>
+<script>
+var V = window.VoicelyLab, S = V.sample, e = React.createElement, noop = function () {};
+ReactDOM.createRoot(document.getElementById('root')).render(e(React.Fragment, null,
+  e(V.Waveform, { seed: 12, height: 64, label: 'A saved voice' }),
+  e(V.Waveform, { seed: 19, height: 56, tone: 'source', progress: .4, label: 'An original recording, 40% played' }),
+  e(V.Waveform, { seed: 36, height: 56, tone: 'second', label: 'A second speaker' })));
+</script>
+</body>
+</html>

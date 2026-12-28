@@ -1,0 +1,13 @@
+<!-- @dsCard group="Sound" height=96 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Preview</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600&display=swap"></head>
+<body>
+<div id="root" class="vl vl-pad"></div>
+<script>
+var V = window.VoicelyLab, S = V.sample, e = React.createElement, noop = function () {};
+function Demo() { var s = React.useState(0); return e(React.Fragment, null, e(V.PlayButton, { size: 'lg', name: 'My voice', playing: s[0] === 1, onClick: function () { s[1](s[0] === 1 ? 0 : 1); } }), e(V.PlayButton, { name: 'Sample 1 (OmniVoice)', playing: s[0] === 2, onClick: function () { s[1](s[0] === 2 ? 0 : 2); } }), e(V.PlayButton, { quiet: true, name: 'Sample 2 (Chatterbox Bangla)', playing: s[0] === 3, onClick: function () { s[1](s[0] === 3 ? 0 : 3); } })); }
+ReactDOM.createRoot(document.getElementById('root')).render(e(Demo));
+</script>
+</body>
+</html>

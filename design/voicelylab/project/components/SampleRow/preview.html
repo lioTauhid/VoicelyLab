@@ -1,0 +1,13 @@
+<!-- @dsCard group="Cloning" height=372 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Preview</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600&display=swap"></head>
+<body>
+<div id="root" class="vl vl-col"></div>
+<script>
+var V = window.VoicelyLab, S = V.sample, e = React.createElement, noop = function () {};
+ReactDOM.createRoot(document.getElementById('root')).render(e(React.Fragment, null,
+  e('div', { className: 'panel lines samples' }, e(V.SampleRow, { n: 1, model: S.models[0], best: true }), e(V.SampleRow, { n: 2, model: S.models[1], progress: .6 }), e(V.SampleRow, { n: 3, model: S.models[2], failed: 'This computer ran out of memory. Close other apps, then try again.' }), e(V.SampleRow, { n: 4, model: S.models[3], stopped: true }))));
+</script>
+</body>
+</html>

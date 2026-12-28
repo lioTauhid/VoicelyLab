@@ -1,0 +1,13 @@
+<!-- @dsCard group="Cloning" height=250 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Preview</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600&display=swap"></head>
+<body>
+<div id="root" class="vl vl-col"></div>
+<script>
+var V = window.VoicelyLab, S = V.sample, e = React.createElement, noop = function () {};
+function Demo() { var s = React.useState(S.voices[0]); return e(V.VoiceStage, { voice: s[0], clean: s[0].noise, onClean: function (on) { s[1](Object.assign({}, s[0], { noise: on })); }, onWords: function (t) { s[1](Object.assign({}, s[0], { words: t })); }, onNew: noop }); }
+ReactDOM.createRoot(document.getElementById('root')).render(e(Demo));
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+<!-- @dsCard group="Cloning" height=510 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Preview</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600&display=swap"></head>
+<body>
+<div id="root" class="vl vl-col"></div>
+<script>
+var V = window.VoicelyLab, S = V.sample, e = React.createElement, noop = function () {};
+function Demo() { var s = React.useState(false); return e(React.Fragment, null, e(V.SampleCard, { run: S.runs[0], onDelete: noop }), e(V.SampleCard, { run: S.runs[1], open: s[0], onToggle: function () { s[1](!s[0]); }, onDelete: noop })); }
+ReactDOM.createRoot(document.getElementById('root')).render(e(Demo));
+</script>
+</body>
+</html>

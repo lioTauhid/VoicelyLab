@@ -1,0 +1,18 @@
+<!-- @dsCard group="Actions" height=120 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Preview</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600&display=swap"></head>
+<body>
+<div id="root" class="vl vl-pad"></div>
+<script>
+var V = window.VoicelyLab, S = V.sample, e = React.createElement, noop = function () {};
+ReactDOM.createRoot(document.getElementById('root')).render(e(React.Fragment, null,
+  e(V.Button, { variant: 'primary', shortcut: '⌘ Return' }, 'Generate 3 samples'),
+  e(V.Button, { icon: 'save' }, 'Save as…'),
+  e(V.Button, { variant: 'link' }, 'Add a pause'),
+  e(V.Button, { variant: 'record', icon: 'mic' }, 'Record'),
+  e(V.Button, { variant: 'danger' }, 'Delete'),
+  e(V.Button, { variant: 'primary', disabled: true }, 'Generate')));
+</script>
+</body>
+</html>

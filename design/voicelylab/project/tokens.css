@@ -1,0 +1,74 @@
+/* VoicelyLab design system — generated from tokens.json */
+:root, [data-theme="dark"] {
+  --canvas: #141917;
+  --surface: #1a241f;
+  --raised: #24302a;
+  --thumb: #42544a;
+  --stage: #0c3328;
+  --line: #2e3a34;
+  --line-strong: #73837b;
+  --ink: #e9f4ee;
+  --ink-muted: #a6b2ab;
+  --primary: #00c091;
+  --primary-hover: #22d3a6;
+  --on-primary: #05231a;
+  --primary-text: #22c99d;
+  --primary-soft: #173a2e;
+  --wave-source: #a6b2ab;
+  --wave-clone: #00c091;
+  --record: #f56a74;
+  --on-record: #2a070a;
+  --warning: #e5b45f;
+  --danger: #f2918a;
+  --speaker-2: #8db9e8;
+  --focus-ring: #e9f4ee;
+  --shadow-pop: 0 12px 32px rgba(0,0,0,0.45);
+}
+[data-theme="light"] {
+  --canvas: #f5f7f5;
+  --surface: #ffffff;
+  --raised: #eaf0ec;
+  --thumb: #ffffff;
+  --stage: #d7efe5;
+  --line: #d5dcd7;
+  --line-strong: #74827a;
+  --ink: #1a211d;
+  --ink-muted: #4f5b54;
+  --primary: #00c091;
+  --primary-hover: #00ad83;
+  --on-primary: #05231a;
+  --primary-text: #006b50;
+  --primary-soft: #dcf3ea;
+  --wave-source: #66736c;
+  --wave-clone: #008561;
+  --record: #c22f38;
+  --on-record: #ffffff;
+  --warning: #7d4a00;
+  --danger: #b3261e;
+  --speaker-2: #2b5f93;
+  --focus-ring: #1a211d;
+  --shadow-pop: 0 12px 32px rgba(20,40,30,0.18);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+  --font-sans: "Anek Bangla", "Noto Sans Bengali", system-ui, sans-serif;
+}
+.display { font-family: var(--font-sans); font-size: 40px; line-height: 44px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-sans); font-size: 24px; line-height: 32px; font-weight: 600; }
+.heading { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 15px; line-height: 22px; font-weight: 400; }
+.label { font-family: var(--font-sans); font-size: 15px; line-height: 20px; font-weight: 500; }
+.caption { font-family: var(--font-sans); font-size: 13px; line-height: 18px; font-weight: 400; }
+.script { font-family: var(--font-sans); font-size: 30px; line-height: 48px; font-weight: 500; }
+.composer { font-family: var(--font-sans); font-size: 20px; line-height: 34px; font-weight: 400; }
+.transcript { font-family: var(--font-sans); font-size: 17px; line-height: 28px; font-weight: 400; }

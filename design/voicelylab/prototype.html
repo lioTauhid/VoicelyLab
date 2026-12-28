@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>VoicelyLab prototype</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="project/tokens.css"><link rel="stylesheet" href="project/components/bundle.css">
+<style>body,#root{min-height:100vh}.app{height:100vh;min-width:1120px}</style></head>
+<body><div id="root"></div>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="project/components/bundle.js"></script>
+<script>ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(VoicelyLab.App,{screen:location.hash.slice(1)||'clone'}))</script>
+</body></html>

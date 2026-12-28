@@ -1,0 +1,66 @@
+[project]
+name = "kontho-lab"
+version = "0.1.0"
+description = "Desktop app for trying open-source voice cloning models on an ordinary CPU"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # --- desktop app ---
+    "pyside6-essentials==6.12.1",
+    "numpy>=2",
+    "soundfile>=0.13",
+    "soxr>=1.0",
+    "sounddevice>=0.5",
+    "av>=14",              # reads m4a/aac/mp4, which libsndfile cannot
+    "psutil>=6",
+    "requests>=2.32",      # model downloads
+    # --- voice models ---
+    "sherpa-onnx==2.0.4",  # Pocket TTS, speaker match, transcription
+    "torch==2.8.0",
+    "torchaudio==2.8.0",
+    "omnivoice==0.2.1",
+    "chatterbox-tts==0.1.7",
+    "setuptools<81",       # resemble-perth still imports pkg_resources
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+python-preference = "only-managed"  # the same Python everywhere, whatever else is installed
+compile-bytecode = true             # a slower install, but the first start does not take a minute
+environments = [
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+# OmniVoice and Chatterbox pin different versions of the same libraries. These are the
+# versions this app is tested with. The "never" lines drop packages that only the
+# upstream web demos, training code or Chinese/Japanese front-ends need.
+override-dependencies = [
+    "torch==2.8.0",
+    "torchaudio==2.8.0",
+    "transformers==5.3.0",
+    "numpy>=2",
+    "safetensors>=0.5.3",
+    "gradio ; sys_platform == 'never'",
+    "spacy-pkuseg ; sys_platform == 'never'",
+    "pykakasi ; sys_platform == 'never'",
+    "tensorboardx ; sys_platform == 'never'",
+    "webdataset ; sys_platform == 'never'",
+    "pre-commit ; sys_platform == 'never'",
+]
+
+# Linux wheels on PyPI bundle CUDA; take the CPU build there instead.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+torchaudio = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

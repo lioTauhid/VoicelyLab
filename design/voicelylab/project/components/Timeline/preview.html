@@ -1,0 +1,13 @@
+<!-- @dsCard group="Dubbing" height=190 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Preview</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600&display=swap"></head>
+<body>
+<div id="root" class="vl "></div>
+<script>
+var V = window.VoicelyLab, S = V.sample, e = React.createElement, noop = function () {};
+function Demo() { var s = React.useState(3); return e(V.Timeline, { length: 24, segments: S.segments, names: ['Host', 'Guest'], at: S.segments[s[0]].a + 1, current: s[0], onPick: s[1] }); }
+ReactDOM.createRoot(document.getElementById('root')).render(e(Demo));
+</script>
+</body>
+</html>

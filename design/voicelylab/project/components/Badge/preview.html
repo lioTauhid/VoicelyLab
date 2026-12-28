@@ -1,0 +1,16 @@
+<!-- @dsCard group="Status" height=56 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Preview</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600&display=swap"></head>
+<body>
+<div id="root" class="vl vl-pad"></div>
+<script>
+var V = window.VoicelyLab, S = V.sample, e = React.createElement, noop = function () {};
+ReactDOM.createRoot(document.getElementById('root')).render(e(React.Fragment, null,
+  e(V.Badge, { tone: 'good', icon: 'check' }, 'Closest voice'),
+  e(V.Badge, null, 'Not spoken yet'),
+  e(V.Badge, { tone: 'warn', icon: 'warn' }, 'Background noise'),
+  e(V.Badge, { tone: 'bad', icon: 'warn' }, 'Failed')));
+</script>
+</body>
+</html>
