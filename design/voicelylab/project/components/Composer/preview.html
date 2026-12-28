@@ -1,4 +1,4 @@
-<!-- @dsCard group="Cloning" height=220 -->
+<!-- @dsCard group="Cloning" height=240 -->
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Preview</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600&display=swap"></head>
@@ -6,7 +6,7 @@
 <div id="root" class="vl vl-col"></div>
 <script>
 var V = window.VoicelyLab, S = V.sample, e = React.createElement, noop = function () {};
-function Demo() { var s = React.useState(S.text.Bangla); return e(V.Composer, { text: s[0], onText: s[1], lang: null, speed: 'Normal', onLang: noop, onSpeed: noop }); }
+function Demo() { var s = React.useState(S.text.Bangla); return e(V.Composer, { text: s[0], onText: s[1], lang: null, speed: 'Normal', onLang: noop, onSpeed: noop, samples: 3, hint: s[0].trim() ? '' : 'Type something for the voice to say.', onGenerate: noop }); }
 ReactDOM.createRoot(document.getElementById('root')).render(e(Demo));
 </script>
 </body>

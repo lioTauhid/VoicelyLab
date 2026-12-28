@@ -5,12 +5,13 @@ they all ask this one place.
 """
 
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QObject, Signal
 
-from .. import audio, catalog, cleanup, results, voices
+from .. import audio, catalog, cleanup, voices
 from . import processes
 
 BUILT_IN = Path(__file__).parent.parent / "sample_voice"  # .wav and .txt: the voice Chatterbox comes with
@@ -26,6 +27,7 @@ class Library(QObject):
         voices.drop_drafts()
         self.voices = voices.load_all()[::-1]  # the newest first
         self.draft: voices.Voice | None = None  # a new one that is not saved yet
+        self._script = ""  # what was to be read aloud for it
         self.voice = self.find(chosen) or next(iter(self.voices), None)  # the chosen one
         self.cleaner = processes.Package(downloader, catalog.CLEANER, catalog.files_of(catalog.CLEANER))
         self.listener = processes.Package(downloader, catalog.TRANSCRIBER, catalog.listening_files())
@@ -45,13 +47,6 @@ class Library(QObject):
     def find(self, voice_id: str) -> voices.Voice | None:
         """The voice as it is now, or None if it was deleted in the meantime."""
         return next((voice for voice in [*self.voices, self.draft] if voice and voice.id == voice_id), None)
-
-    def source_of(self, run: results.Run) -> voices.Voice | None:
-        """The voice that samples were made with, if it is still here."""
-        if run.voice_id:
-            return self.find(run.voice_id)
-        name = run.voice.removesuffix(", cleaned")  # made before runs knew more than the name
-        return next((voice for voice in self.voices if voice.name == name), None)
 
     def choose(self, voice: voices.Voice | None) -> None:
         self.voice = voice
@@ -88,17 +83,27 @@ class Library(QObject):
 
     # ----- adding a voice -----
 
-    def start_draft(self, samples: np.ndarray, rate: int, name: str, words: str) -> audio.Reference:
-        """Make a new voice to look over first. Raises AudioError when the recording cannot be used."""
-        reference = audio.prepare_reference(samples, rate)
-        if reference.shortened:
-            words = ""  # they no longer match the shorter clip
+    def start_draft(
+        self, samples: np.ndarray, rate: int, name: str, script: str = "", all_read: bool = False
+    ) -> audio.Reference:
+        """Make a new voice to look over first. Raises AudioError when the recording cannot be used.
+
+        `script` was there to be read aloud. How much of it was read is found out by listening; until then,
+        or without the models for that, `all_read` tells whether its words can be taken."""
+        by_ear = bool(script) and not self.listener.missing  # listening may let the clip end earlier
+        reference = audio.prepare_reference(samples, rate, finished=all_read or by_ear)
+        words = script if all_read and not reference.shortened else ""
         self.drop_draft()
+        self._script = script
         voice = self.draft = voices.draft(voices.free_name(name), words, reference)
-        if self.is_noisy(voice) and not self.cleaner.missing:
+        noisy = self.is_noisy(voice) and not self.cleaner.missing
+        waits = noisy and by_ear
+        if waits:
+            self._cleaning.add(voice.id)
+        elif noisy:
             self._clean_up(voice)
-        if not words and not self.listener.missing:
-            self.fill_in(voice)
+        if not self.listener.missing:
+            self.fill_in(voice, then=self._clean_up if waits else None)
         return reference
 
     def keep_draft(self, name: str) -> None:
@@ -201,24 +206,34 @@ class Library(QObject):
     def is_listening(self, voice: voices.Voice) -> bool:
         return voice.id in self._listening
 
-    def fill_in(self, voice: voices.Voice) -> None:
-        """Write down what is said in the clip."""
+    def fill_in(self, voice: voices.Voice, then: Callable[[voices.Voice], None] | None = None) -> None:
+        """Write down what is said in the clip. When a reading breaks off inside a sentence, the clip ends before it."""
         if self.listener.missing:
             self._listen_when_ready.add(voice.id)
             self.listener.fetch()
             return
         self._listening.add(voice.id)
         self.updated.emit(voice.id)
+        before, script = voice.transcript, self._script if voice is self.draft else ""
 
-        def heard(words):
+        def heard(found):
             self._listening.discard(voice.id)
-            if now := self.find(voice.id):
-                self.set_words(now, words or now.transcript)
-                self.updated.emit(voice.id)
-                if not words:
-                    self.problem.emit(voice.id, "No words could be made out in this clip. Type them in instead.")
+            now = self.find(voice.id)
+            if now is None:
+                return
+            words, end = (found["words"], found["end"]) if found else ("", None)
+            if words and now.transcript == before:  # nobody typed in the meantime
+                if end and not now.cleaned.is_file():
+                    voices.shorten(now, end)
+                now.transcript = " ".join(words.split())
+                self._store(now)
+            self.updated.emit(voice.id)
+            if not words and not (script and now.transcript):
+                self.problem.emit(voice.id, "No words could be made out in this clip. Type them in instead.")
+            if then:
+                then(now)
 
-        processes.listen(self, "transcribe", voice.wav, then=heard)
+        processes.listen(self, "transcribe", voice.wav, *filter(None, [script]), then=heard)
 
     def _on_listener(self) -> None:
         waiting, self._listen_when_ready = self._listen_when_ready, set()

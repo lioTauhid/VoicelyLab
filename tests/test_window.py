@@ -3,10 +3,11 @@
 import time
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 import soundfile as sf
-from PySide6.QtCore import QMimeData, QPoint, QPointF, QProcess, Qt, QUrl
-from PySide6.QtGui import QDropEvent, QTextCursor
+from PySide6.QtCore import QMimeData, QPoint, QPointF, QProcess, QRect, Qt, QUrl
+from PySide6.QtGui import QDropEvent, QFontMetricsF, QPainterPath, QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QScrollArea
 
@@ -136,9 +137,58 @@ def test_nothing_is_cut_off_in_the_smallest_window(window, noisy_clip, until, ad
     clone.generate.click()
     until(lambda: not window.runner.busy)
     check("all there")
-    window.library.start_draft(*audio.read_audio(noisy_clip), voice.name, "")
+    window.library.start_draft(*audio.read_audio(noisy_clip), voice.name)
     window.new_voice.refresh()
     check("a new voice to look over")
+    window.new_voice.again.click()
+    for language in window.new_voice.language.options.values():
+        language.click()
+        until(lambda: window.new_voice.script.height() > 100)
+        script = window.new_voice.script
+        assert script.verticalScrollBar().maximum() == 0  # all of the text is in sight
+
+
+def test_no_letter_is_cut_off(window, clip, until, add):
+    """In no place that shows the user's own words. No others reach as far out of their line as these."""
+    from kontholab.ui.widgets import OneLine
+
+    words = "উদ্ভূত অদ্ভুত বন্ধু পৌঁছুন"
+    voice = add(clip)
+    window.library.rename(voice, words)
+    window.library.set_words(voice, f"{words}\n{words}")
+    clone = window.clone
+    clone.stage.open_words(True)
+    clone._refresh()
+    tick_only(window, "omnivoice")
+    clone.text.setPlainText("\n".join([words] * 5))
+    clone.generate.click()
+    until(lambda: not window.runner.busy)
+
+    def letters_fit(font, middle, height):
+        """Whether they do in a place of this height, with their line around this middle."""
+        shape, metrics = QPainterPath(), QFontMetricsF(font)
+        shape.addText(0, 0, font, words)
+        base = middle + (metrics.ascent() - metrics.descent()) / 2
+        top, bottom = base + shape.boundingRect().top(), base + shape.boundingRect().bottom()
+        return top >= -0.1 and bottom <= height + 0.1
+
+    def lines(screen):
+        window.go(screen)
+        shown = window._screens[screen]
+        until(lambda: any(line.isVisible() and words in line.text() for line in shown.findChildren(OneLine)))
+        return [line for line in shown.findChildren(OneLine) if line.isVisible() and words in line.text()]
+
+    names, cards = lines("clone"), lines("voices")
+    assert (len(names), len(cards)) == (3, 1)  # the chosen voice, two lines on the samples, and the voice's card
+    for line in names + cards:
+        middle = line.contentsRect().top() + line.contentsRect().height() / 2
+        assert letters_fit(line.font(), middle, line.height()), line.text()
+    window.go("clone")
+    for box in (clone.stage.words.box, clone.text):
+        for end in (QTextCursor.MoveOperation.Start, QTextCursor.MoveOperation.End):
+            box.moveCursor(end)
+            middle = box.cursorRect().top() + box.cursorRect().height() / 2
+            assert letters_fit(box.font(), middle, box.viewport().height()), (box.accessibleName(), end)
 
 
 def test_the_keyboard_stays_near_a_button_that_vanishes(window, clip, until, add):
@@ -289,43 +339,133 @@ def microphone(monkeypatch):
     return FakeMicrophone
 
 
-def test_recording_becomes_a_voice_with_its_words(window, microphone, speech, until):
+@pytest.fixture
+def record(window, microphone, speech):
+    """Record so many seconds of somebody reading the text aloud. Every sentence of it takes four."""
+
+    def record(seconds, silence=0.0, **options):
+        window.go("new")
+        after = np.zeros(int(silence * 48_000), np.float32)
+        microphone.recording = np.append(speech(seconds, 48_000, **options), after)
+        window.new_voice.record.click()
+        window.new_voice.record.click()
+        return window.library.draft
+
+    return record
+
+
+def test_recording_becomes_a_voice_with_its_words(window, record, until):
     from kontholab.ui.new_voice import SCRIPTS
 
     screen, library = window.new_voice, window.library
-
-    def record():
-        window.go("new")
-        screen.record.click()
-        screen.record.click()
-
-    microphone.recording = speech(8, 48_000)
-    screen.record.click()
-    assert screen.recording and screen.state.text() == "Recording, 0:08"
-    assert not screen.choose.isEnabled() and not screen.language.isVisible()
-    screen.record.click()
+    draft = record(24, silence=1)
     assert not screen.recording and screen.choose.isEnabled()
-    assert (screen.name.text(), library.draft.transcript) == ("My voice", SCRIPTS["Bangla"])
-    assert 7 < library.draft.seconds < 8.5 and screen.again.text() == "Record again"
-    assert "a good length" in screen.tips[1].words.text()
+    assert screen.name.text() == "My voice" and screen.again.text() == "Record again"
+    until(lambda: draft.transcript == SCRIPTS["Bangla"])
+    assert 23 < draft.seconds < 24.5 and "a good length" in screen.tips[1].words.text()
     screen.allowed.click()
     screen.save.click()
 
     window.go("new")
     screen.language.options["English"].click()
-    record()
-    assert (screen.name.text(), library.draft.transcript) == ("My voice 2", SCRIPTS["English"])
-    assert not screen.allowed.isChecked()  # asked again for every voice
+    draft = record(24, silence=1)
+    assert screen.name.text() == "My voice 2" and not screen.allowed.isChecked()  # asked again for every voice
+    until(lambda: draft.transcript == SCRIPTS["English"])
     screen.allowed.click()
     screen.save.click()
     assert [row.text() for row in window.sidebar.rows.values()] == ["My voice", "My voice 2"]
     assert library.voice.name == "My voice 2"
 
-    # Too long: the clip is cut, so the script no longer matches and the words are listened for instead.
-    microphone.recording = speech(25, 48_000)
-    record()
-    assert "Its first" in screen.tips[1].words.text() and not library.draft.warnings
-    until(lambda: library.draft.transcript == "এগুলো শোনা কথা")
+
+@pytest.mark.parametrize("seconds, sentences", [(18, 4), (40, 6)])  # stopped inside the fifth; too much was said
+def test_a_recording_ends_with_a_whole_sentence(window, record, until, seconds, sentences):
+    from kontholab.text import sentences as split
+    from kontholab.ui.new_voice import SCRIPTS
+
+    screen, draft = window.new_voice, record(seconds)
+    assert screen.clip.sound.seconds > 4 * sentences + 0.5
+    until(lambda: draft.transcript)
+    assert draft.transcript == " ".join(split(SCRIPTS["Bangla"])[:sentences])
+    assert draft.seconds == 4 * sentences == pytest.approx(screen.clip.sound.seconds, abs=0.01)
+    assert screen.tips[1].words.text() == f"{4 * sentences} s, up to your last whole sentence"
+    assert screen.words.box.toPlainText() == draft.transcript
+
+
+def test_words_typed_while_the_app_listens_are_kept(window, record, until):
+    draft = record(18)
+    window.new_voice.words.box.setPlainText("যা বলেছি")
+    until(lambda: not window.library.is_listening(draft))
+    assert draft.transcript == "যা বলেছি" and draft.seconds > 16.5  # and they are the words of the whole clip
+
+
+def test_a_voice_saved_while_the_app_listens(window, record, until):
+    draft = record(18)
+    window.new_voice.allowed.click()
+    window.new_voice.save.click()
+    until(lambda: draft.transcript)
+    (saved,) = voices.load_all()
+    assert saved.seconds == 16 and saved.transcript == draft.transcript
+    assert window.clone.stage.clip.sound.seconds == pytest.approx(16, abs=0.01)
+
+
+def test_a_noisy_reading_is_cleaned_from_its_final_clip(window, record, until):
+    draft = record(18, noise=0.01)
+    assert window.library.is_cleaning(draft) and window.library.is_listening(draft)
+    until(lambda: not window.library.is_cleaning(draft))
+    assert draft.wav == draft.cleaned and sf.info(draft.cleaned).duration == draft.seconds == 16
+
+
+def test_a_short_recording_is_not_called_good(window, record):
+    record(8)
+    assert "Only 8" in window.new_voice.tips[1].words.text() and "closer voice" in window.new_voice.tips[1].words.text()
+
+
+@pytest.mark.parametrize("read_to_the_end", [True, False])
+def test_without_the_listening_models(window, microphone, speech, monkeypatch, read_to_the_end):
+    """The words are those of the text, if all of it seems to have been read."""
+    from kontholab.ui.new_voice import SCRIPTS
+
+    monkeypatch.setattr(downloads, "missing", lambda files, root: files)
+    screen = window.new_voice
+    microphone.recording = speech(24, 48_000)
+    screen.record.click()
+    screen._tick.stop()  # the test is the clock
+    for _ in range(24 * 20 if read_to_the_end else 12 * 20):
+        screen._recorder.level = 0.3
+        screen._follow_recording()
+    screen.record.click()
+    assert window.library.draft.transcript == (SCRIPTS["Bangla"] if read_to_the_end else "")
+    assert "MB download" in screen.words.fill.text()
+
+
+def test_the_notes_while_recording(window, microphone, speech):
+    screen, notes = window.new_voice, []
+    for seconds in (8, 20, 33):
+        microphone.recording = speech(seconds, 48_000)
+        screen.record.click()
+        assert screen.recording and screen.state.text() == f"Recording, 0:{seconds:02}"
+        assert not screen.choose.isEnabled() and not screen.language.isVisible()
+        notes.append(screen._state_note.text())
+        screen.record.click()
+        screen.again.click()
+    assert [note.split(".")[0] for note in notes] == ["Keep going", "Enough for a good clone", "That is all it needs"]
+    microphone.recording = speech(46, 48_000)
+    screen.record.click()
+    assert not screen.recording and window.library.draft  # it ends by itself
+
+
+def test_the_text_to_read_stays_where_it_is(window, microphone, speech, app):
+    screen = window.new_voice
+    microphone.recording = speech(8, 48_000)
+
+    def place():
+        for _ in range(5):
+            app.processEvents()
+        return screen.script.mapTo(window, QPoint(0, 0))
+
+    before = place()
+    screen.record.click()
+    assert screen.recording and place() == before
 
 
 def test_the_words_light_up_only_while_somebody_reads(window, microphone, speech):
@@ -341,11 +481,29 @@ def test_the_words_light_up_only_while_somebody_reads(window, microphone, speech
         marks = screen.script.extraSelections()  # kept, because the cursor lives only as long as its list
         return marks[0].cursor.selectedText()
 
-    first = read(0.3, 3)
+    assert read(0.0, 3) == ""  # nobody has begun
+    first = read(0.3, 6)
     assert first and screen.script.toPlainText().startswith(first)
-    silent = read(0.0, 5)
-    assert len(silent) - len(first) < 20  # a pause counts for half a second, not for five
-    assert read(0.3, 9) == screen.script.toPlainText()
+    waits = read(0.0, 5)
+    assert abs(len(waits) - len(first)) < 25 and read(0.0, 5) == waits
+    assert read(0.3, 25) == screen.script.toPlainText()
+
+
+@pytest.mark.parametrize("language", ["Bangla", "English"])
+@pytest.mark.parametrize("seconds", [19, 23, 27])
+def test_the_words_light_up_at_the_pace_of_the_reader(app, language, seconds):
+    from kontholab.ui.new_voice import SCRIPTS, Follower
+
+    words = SCRIPTS[language]
+    follower, place, off = Follower(words), 0, []
+    for sign in (count for count, letter in enumerate(words, 1) if letter in ",.!?।"):
+        for _ in range(round((sign - place) / len(words) * seconds * 20)):
+            follower.hear(0.3, 0.05)
+        off.append(abs(follower.share * len(words) - sign))  # before the pause that puts it right
+        for _ in range(8):
+            follower.hear(0.001, 0.05)
+        place = sign
+    assert follower.share == 1 and np.mean(off) < 12  # letters: two words
 
 
 def test_leaving_the_screen_switches_the_microphone_off(window, microphone, speech):
@@ -440,7 +598,7 @@ def test_cleaning_that_fails_leaves_the_recording(window, noisy_clip, monkeypatc
     from kontholab.ui import processes
 
     monkeypatch.setattr(processes, "listen", lambda parent, task, *files, then: then(None))
-    window.library.start_draft(*audio.read_audio(noisy_clip), "Noisy", "its words")
+    window.library.start_draft(*audio.read_audio(noisy_clip), "Noisy", "its words", all_read=True)
     window.library.keep_draft("Noisy")
     stage = window.clone.stage
     assert not stage.clean.isChecked() and not window.library.voice.clean
@@ -635,6 +793,8 @@ def test_downloading_a_model(window, on_disk, monkeypatch):
     row, line = window.clone.models.rows["pocket"], window.models.lines["pocket"]
     window.downloader.changed.emit("pocket")
     assert not row.ready and row.tick.isHidden() and "MB" in row.download.text()
+    row._name.grab()  # drawing it must not take its tooltip away
+    assert row._name.toolTip() == row.model.summary
     assert line.download.text().startswith("Download ") and line.delete.isHidden()
     row.download.click()
     window.downloader.changed.emit("pocket")
@@ -709,7 +869,7 @@ def test_generate_compares_models_and_keeps_the_samples(window, clip, until, add
 
     from kontholab.ui.samples import SamplesView
 
-    again = SamplesView(window.library)
+    again = SamplesView()
     assert [card.run for card in again.cards] == [run]  # still there after a restart
     card = clone.samples.cards[0]
     card.delete.click()
@@ -721,14 +881,62 @@ def test_generate_compares_models_and_keeps_the_samples(window, clip, until, add
     assert results.load_recent() == [] and clone.samples._empty.isVisible()
 
 
-def test_new_samples_come_into_view(window, clip, until, add):
+def test_generate_stands_with_the_text(window, clip, until, add):
+    """At the right end of the tools below it, or under them where both do not fit side by side."""
     add(clip)
-    window.resize(1120, 640)
-    clone, place = window.clone, window.clone._area.verticalScrollBar()
-    until(lambda: clone.height() <= 640)
-    assert place.value() == 0
-    clone.generate.click()
-    until(lambda: place.value() > 0 and all(seen(row, clone._area) for row in list(rows_of(window).values())[:2]))
+    tick_only(window, "omnivoice", "chatterbox-bn", "zonos3")
+    clone = window.clone
+    card = clone.text.parentWidget()
+
+    def place(widget):
+        return QRect(widget.mapTo(card, QPoint(0, 0)), widget.size())
+
+    def beside():
+        return place(clone.generate).top() == place(clone.speed).top()
+
+    parts = (clone.language, clone.speed, clone.generate, clone.hint)
+    for width, speed, wide in (
+        (1280, "Normal", True),
+        (1120, "Normal", False),
+        (1240, "Slow", True),
+        (1240, "A little slower", False),  # the same window, but longer words
+        (1280, "A little slower", True),
+    ):
+        window.resize(width, 800)
+        clone.speed.setCurrentText(speed)
+        until(lambda width=width, wide=wide: window.width() == width and beside() == wide)
+        QTest.qWait(50)  # until all has found its place
+        assert beside() == wide
+        assert card.isAncestorOf(clone.generate) and place(clone.generate).right() == place(clone.text).right()
+        for part in parts:
+            least = part.minimumSizeHint()
+            assert part.width() >= least.width() and part.height() >= least.height()
+            assert not any(place(part).intersects(place(other)) for other in parts if other is not part)
+
+    window.activateWindow()
+    until(window.isActiveWindow)
+    clone.text.setFocus()
+    for _ in ("language", "speed", "pause", "generate"):
+        QTest.keyClick(window.focusWidget(), Qt.Key.Key_Tab)
+    assert window.focusWidget() is clone.generate
+
+
+def test_new_samples_come_into_view(window, clip, until, add, monkeypatch):
+    """The page moves no more than they need, so that what is above stays: Stop, and the voice to compare with."""
+    monkeypatch.setattr("kontholab.ui.theme.calm", lambda: True)
+    add(clip)
+    tick_only(window, "omnivoice", "chatterbox-bn", "zonos3")
+    clone, bar = window.clone, window.clone._area.verticalScrollBar()
+    for width, height in ((1120, 640), (1280, 800)):
+        window.resize(width, height)
+        QTest.qWait(50)  # until all has found its place
+        bar.setValue(0)
+        clone.generate.click()
+        until(lambda: bar.value() > 0 and all(seen(row, clone._area) for row in list(rows_of(window).values())[:2]))
+        assert seen(clone.stop, clone._area)
+        until(lambda: not window.runner.busy)
+    until(lambda: all(seen(row.clip.button, clone._area) for row in rows_of(window).values()))  # they have grown
+    assert seen(clone.stage.clip.button, clone._area)
 
 
 def test_shortcut_generates(window, clip, until, add):
@@ -857,6 +1065,14 @@ def test_scores_and_repeated_parts_are_shown(window, clip):
     assert row.clip.button.quiet and not card.rows["omnivoice"].clip.button.quiet
 
 
+def test_a_text_of_several_lines_is_one_line_on_its_card(window):
+    heads = []
+    for text in ("One line.", "The first line.\n\nThe second line.\nThe third line."):
+        card = window.clone.samples.add(results.new_run(text, "voice", models=["omnivoice"]), [catalog.model("omnivoice")])
+        heads.append(card._head.sizeHint().height())
+    assert heads[0] == heads[1]
+
+
 def test_earlier_samples_are_folded(window, clip, until, add):
     add(clip)
     tick_only(window, "omnivoice")
@@ -870,7 +1086,7 @@ def test_earlier_samples_are_folded(window, clip, until, add):
     assert new._body.isVisible() and new.toggle.isHidden() and window.clone.samples._earlier.isVisible()
     assert not old._body.isVisible() and old.facts.text().endswith("· 1 sample")
     old.toggle.click()
-    assert old._body.isVisible() and old.original.isVisible()
+    assert old._body.isVisible()
     sample = old.rows["omnivoice"].clip
     assert sample.sound.samples is not None and sample.button.isEnabled()
     old.toggle.click()
@@ -904,41 +1120,31 @@ def test_one_sound_at_a_time(window, clip, until, add, monkeypatch):
     tick_only(window, "omnivoice")
     window.clone.generate.click()
     until(lambda: not window.runner.busy)
-    card, stage = window.clone.samples.cards[0], window.clone.stage
-    sample = card.rows["omnivoice"].clip
+    sample, original = rows_of(window)["omnivoice"].clip, window.clone.stage.clip
     sample.button.click()
     assert Sound._playing is sample.sound and sample.button.toolTip() == "Stop Sample 1 (OmniVoice)"
     until(lambda: sample.time.text() == "0:00")  # it counts up while it plays
-    card.original.click()
-    assert Sound._playing is card._original and card.original.text() == "Stop original"
+    original.button.click()
+    assert Sound._playing is original.sound and Sound._player.length == pytest.approx(voice.seconds, abs=0.1)
     assert sample.button.toolTip() == "Play Sample 1 (OmniVoice)" and sample.time.text() == "0:01"
-    assert Sound._player.length == pytest.approx(voice.seconds, abs=0.1)
-    stage.clip.button.click()
-    assert Sound._playing is stage.clip.sound and card.original.text() == "Play original"
     window.go("models")  # nothing plays out of sight
     assert Sound._playing is None
 
-    window.library.delete(voice)
-    window.go("clone")
-    assert card.original.isHidden()  # there is no original any more
 
-
-def test_samples_of_an_earlier_version_still_open(window, clip, add):
+def test_samples_of_an_earlier_version_still_open(window, clip):
     """Their runs know neither the voice's id nor the models that were asked for."""
     import json
 
     from kontholab.ui.samples import SamplesView
 
-    voice = add(clip)
-    run = results.new_run("পুরোনো লেখা", voice.name + ", cleaned")
+    run = results.new_run("পুরোনো লেখা", "ভাইয়ের গলা, cleaned")
     sf.write(run.wav("chatterbox-bn"), sf.read(clip)[0], audio.RATE)
     result = {"model": "chatterbox-bn", "device": "cpu", "audio_seconds": 6.0, "work_seconds": 9.0, "peak_mb": 90.0}
     old = {"id": run.id, "created": run.created, "text": run.text, "voice": run.voice, "results": [result]}
     (run.folder / "run.json").write_text(json.dumps(old), encoding="utf-8")
-    view = SamplesView(window.library)
-    (card,) = view.cards
-    assert card.rows["chatterbox-bn"].name == "Sample 1 (Chatterbox Bangla)"
-    assert window.library.source_of(card.run) is voice and not card.original.isHidden()
+    view = SamplesView()
+    (row,) = view.cards[0].rows.values()
+    assert row.name == "Sample 1 (Chatterbox Bangla)" and row.clip.button.isEnabled()
 
 
 # ----- settings, opening and closing -----

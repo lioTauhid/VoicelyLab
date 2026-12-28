@@ -7,7 +7,7 @@
 <script>
 var V = window.VoicelyLab, S = V.sample, e = React.createElement, noop = function () {};
 function Demo() { var s = React.useState(null), l = React.useState('Bangla');
-  React.useEffect(function () { if (s[0] == null) return; if (s[0] >= 12) { s[1](null); return; } var t = setTimeout(function () { s[1](s[0] + .1); }, 100); return function () { clearTimeout(t); }; }, [s[0]]);
+  React.useEffect(function () { if (s[0] == null) return; if (s[0] >= 45) { s[1](null); return; } var t = setTimeout(function () { s[1](s[0] + .1); }, 100); return function () { clearTimeout(t); }; }, [s[0]]);
   return e('div', { style: { display: 'grid', height: 520 } }, e(V.ScriptBooth, { lang: l[0], onLang: l[1], seconds: s[0], onRecord: function () { s[1](s[0] == null ? 0 : null); } })); }
 ReactDOM.createRoot(document.getElementById('root')).render(e(Demo));
 </script>

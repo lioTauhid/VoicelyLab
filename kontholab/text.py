@@ -14,6 +14,7 @@ _SCRIPTS = (
     ("zh", "\u4e00", "\u9fff"),
 )
 
+FULL_STOPS = "।॥?!。？！."
 _SENTENCE_END = re.compile(r"(?<=[।॥?!。？！])\s*|(?<=\.)\s+|\n+")
 _SOFT_BREAK = re.compile(r"(?<=[,;:،，；])\s*|\s+[-–—]\s+")
 _EMPTY_LINE = re.compile(r"\n[^\S\n]*\n\s*")
@@ -51,11 +52,15 @@ def _pack(parts: list[str], limit: int) -> list[str]:
     return next(packed for size in range(limit + 1) if len(packed := _filled(parts, size)) == fewest)
 
 
+def sentences(text: str) -> list[str]:
+    return [sentence for part in _SENTENCE_END.split(text) if (sentence := part.strip())]
+
+
 def split_text(text: str, limit: int) -> list[str]:
     """Split into chunks of at most `limit` characters, at sentence ends where possible,
     then at commas, then between words. A single longer word is kept whole."""
     pieces: list[str] = []
-    for sentence in filter(None, (s.strip() for s in _SENTENCE_END.split(text) if s)):
+    for sentence in sentences(text):
         if len(sentence) <= limit:
             pieces.append(sentence)
             continue

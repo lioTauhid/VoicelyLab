@@ -41,11 +41,11 @@ class CleanCheck(Check):
 class WordsEditor(QWidget):
     """What is said in the clip. It can be typed, or filled in by listening to the clip."""
 
-    def __init__(self, library: Library, lines: int = 2):
+    def __init__(self, library: Library, lines: tuple[int, int] = (2, 2)):
         super().__init__()
         self._library, self._voice = library, None
         self.box = TextBox("Words spoken in this clip", "transcript", "Type exactly what is said in the clip")
-        self.box.setFixedHeight(28 * lines + 18)
+        self.box.grow(*(28 * count + 18 for count in lines))
         self.box.textChanged.connect(self._edited)
         self.note = label(role="caption", wrap=True)
         self.fill = Button("Fill in for me", "link")
@@ -70,15 +70,13 @@ class WordsEditor(QWidget):
         if voice is None:
             return
         if " ".join(self.box.toPlainText().split()) != voice.transcript:  # not while it is being typed
-            self.box.blockSignals(True)
             self.box.setPlainText(voice.transcript)
-            self.box.blockSignals(False)
         listening = library.is_listening(voice)
         note = library.listener.note
         self.fill.setText("Listening…" if listening else "Fill in for me" + f" ({note})" * bool(note))
         self.fill.setEnabled(not listening and not library.listener.state)
         words = f"{NEED_WORDS} need these words. The other models do not."
-        self.note.setText("Correct anything that was heard wrong." if voice.transcript else words)
+        self.note.setText("Correct anything that differs from the clip." if voice.transcript else words)
 
 
 class VoiceStage(QFrame):
@@ -88,9 +86,9 @@ class VoiceStage(QFrame):
         super().__init__()
         self.setObjectName("stage")
         self._library = library
-        self._shown = ("", "")  # the voice and the file whose sound is loaded
+        self._shown = None  # the voice, and the file and length of the clip whose sound is loaded
         self.name = OneLine(role="display")
-        self.name.setFixedHeight(48)
+        self.name.setFixedHeight(72)  # more than its line, for the letters that reach out of it
         self.toggle = Button("Show words", "link")
         self.toggle.clicked.connect(lambda: self.open_words(self.words.isHidden()))
         new = Button("New voice", icon="mic")
@@ -107,12 +105,14 @@ class VoiceStage(QFrame):
         self.words = WordsEditor(library)
         self.words.hide()
 
-        layout = column(self, (24, 18, 24, 20), 12)
+        below = column(gap=12)
+        below.addWidget(self.clip)
+        below.addLayout(row(self.facts, self.status, 1, self.clean, gap=16))
+        below.addWidget(self.advice)
+        below.addWidget(self.words)
+        layout = column(self, (24, 6, 24, 20))
         layout.addLayout(row((self.name, 1), self.toggle, new))
-        layout.addWidget(self.clip)
-        layout.addLayout(row(self.facts, self.status, 1, self.clean, gap=16))
-        layout.addWidget(self.advice)
-        layout.addWidget(self.words)
+        layout.addLayout(below)
         library.listed.connect(self.refresh)
         library.updated.connect(self._on_updated)
         library.problem.connect(self._on_problem)
@@ -135,7 +135,7 @@ class VoiceStage(QFrame):
             return
         self.name.setText(voice.name)
         self.clip.button.set_name(voice.name)
-        shown = (voice.id, str(voice.wav))
+        shown = (voice.id, voice.wav, voice.seconds)
         if self._shown != shown:
             self._shown = shown
             self.clip.load(voice.wav)

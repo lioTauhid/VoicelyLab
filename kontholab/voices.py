@@ -52,6 +52,15 @@ def draft(name: str, transcript: str, reference: audio.Reference) -> Voice:
     return voice
 
 
+def shorten(voice: Voice, seconds: float) -> None:
+    """Let the clip of a new voice end earlier."""
+    samples, rate = audio.read_audio(voice.original, seconds)
+    unfinished = voice.original.with_suffix(".part.wav")
+    audio.write_wav(unfinished, audio.faded(samples, rate), rate)
+    unfinished.replace(voice.original)
+    voice.seconds = round(len(samples) / rate, 2)
+
+
 def drop_drafts() -> None:
     """Remove recordings that were never saved, from a time the app ended in the middle."""
     for mark in paths.voices_dir().glob(f"*/{DRAFT}"):

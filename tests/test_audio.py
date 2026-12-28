@@ -26,6 +26,46 @@ def test_long_reference_is_cut_in_a_pause(speech):
     assert np.abs(reference.samples[-1200:]).max() < 0.1  # it ends quietly, not inside a word
 
 
+def said(speech, *parts):
+    """Speech and, for every second number, silence of so many seconds. A little noise is behind all of it."""
+    sounds = [np.zeros(int(part * audio.RATE)) if index % 2 else speech(part) for index, part in enumerate(parts)]
+    clip = np.concatenate(sounds)
+    return (clip + np.random.default_rng(2).normal(0, 0.0003, len(clip))).astype(np.float32)
+
+
+@pytest.mark.parametrize(
+    "parts, end",
+    [
+        ((8, 0.6, 8, 0.6, 9, 0.6, 8), 26.2),  # the limit is inside the fourth sentence
+        ((8, 0.6, 8, 0.6, 7, 0.3, 4, 0.3, 8), 16.6),  # only commas stand closer to it
+        ((8, 0.4, 8, 0.4, 8, 0.4, 8), 24.8),  # somebody who never pauses for long
+        ((8, 0.6, 8, 0.6, 9, 3, 8), 26.2),  # nor is one long pause a reason to end sooner
+        ((10, 3, 12, 0.5, 9), 25.0),
+    ],
+)
+def test_a_long_recording_ends_with_a_whole_sentence(speech, parts, end):
+    reference = audio.prepare_reference(said(speech, *parts), audio.RATE)
+    assert reference.shortened and reference.seconds == pytest.approx(end + audio.MARGIN * audio.FRAME, abs=0.3)
+
+
+def test_a_recording_that_breaks_off_ends_a_sentence_earlier(speech):
+    clip = said(speech, 9, 0.6, 9, 0.6, 3.2)
+    reference = audio.prepare_reference(clip, audio.RATE)
+    assert reference.shortened and reference.seconds == pytest.approx(18.6 + audio.MARGIN * audio.FRAME, abs=0.1)
+    for whole in (said(speech, 9, 0.6, 9, 0.6, 3.2, 0.5), said(speech, 9, 0.6, 3.2)):  # it ends; it is short already
+        assert not audio.prepare_reference(whole, audio.RATE).shortened
+    assert not audio.prepare_reference(clip, audio.RATE, finished=True).shortened
+
+
+def test_the_click_that_ends_a_recording_is_left_out(speech):
+    clip = said(speech, 8, 0.9, 0.03, 0.05)
+    clip[-3000:-2200] = 0.2
+    reference = audio.prepare_reference(clip, audio.RATE)
+    assert 7.7 < reference.seconds < 8.3
+    short = said(speech, 1.5, 0.9, 0.5)  # but a short last word stays
+    assert audio.prepare_reference(short, audio.RATE).seconds > 2.6
+
+
 @pytest.mark.parametrize(
     "options, word",
     [({"seconds": 2.5}, "Only"), ({"seconds": 7, "level": 4.0}, "distorted")],
@@ -97,6 +137,16 @@ def test_voices_are_saved_renamed_and_deleted(speech):
     assert [v.id for v in voices.load_all()] == [first.id]
     voices.delete(first)
     assert voices.load_all() == []
+
+
+def test_the_clip_of_a_new_voice_can_end_earlier(speech):
+    voice = voices.draft("Me", "", audio.prepare_reference(speech(8), audio.RATE))
+    before, rate = audio.read_audio(voice.original)
+    voices.shorten(voice, 5.5)
+    after, _ = audio.read_audio(voice.original)
+    assert voice.seconds == 5.5 == len(after) / rate and abs(after[-1]) < 1e-3
+    assert np.allclose(after[rate : 5 * rate], before[rate : 5 * rate], atol=1e-4)
+    assert [file.name for file in voice.folder.glob("*.wav")] == ["reference.wav"]
 
 
 def test_a_voice_can_use_its_cleaned_clip(speech):

@@ -5,8 +5,16 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QTextCharFormat, QTextCursor
-from PySide6.QtWidgets import QAbstractButton, QApplication, QFileDialog, QLineEdit, QTextEdit, QWidget
+from PySide6.QtGui import QColor, QTextCharFormat, QTextCursor, QTextDocument
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QApplication,
+    QFileDialog,
+    QLineEdit,
+    QSizePolicy,
+    QTextEdit,
+    QWidget,
+)
 
 from .. import audio
 from . import theme, widgets
@@ -28,29 +36,62 @@ from .widgets import (
     row,
 )
 
-# Short enough to read in 8 to 10 seconds, with a wide mix of sounds.
+# About 25 seconds with a wide mix of sounds, and with a surprise and a question for the melody.
 SCRIPTS = {
-    "Bangla": "আজ সকালে হালকা বৃষ্টি হচ্ছিল, তাই ছাতা নিয়ে বের হলাম। "
-    "মোড়ের দোকানে গরম চা খেয়ে মনটা একদম ভালো হয়ে গেল।",
+    "Bangla": "আজ সকালে ঝিরঝির বৃষ্টি হচ্ছিল, তাই ছাতা নিয়ে বের হলাম। "
+    "মোড়ের দোকানে গরম চা খেয়ে মনটা একদম ভালো হয়ে গেল। "
+    "হঠাৎ দেখি, ভিড়ের মধ্যে পুরোনো এক বন্ধু দাঁড়িয়ে আছে! "
+    "সে হেসে জিজ্ঞেস করল, এই বৃষ্টিতে কোথায় যাচ্ছ? "
+    "আমি বললাম, ঢাকার সবচেয়ে বড় ইলিশটা কিনতে। "
+    "তারপর দুজনে গল্প করতে করতে ধীরে ধীরে ঘরে ফিরলাম।",
     "English": "This morning I walked to the market while it was still quiet. "
-    "The bread was warm, the coffee was strong, and nobody was in a hurry.",
+    "The bread was warm, the coffee was strong, and nobody was in a hurry. "
+    "Then I saw an old friend by the bridge, for the first time in years! "
+    "She laughed and asked, where are you going with that umbrella? "
+    "I said I was only looking for some fresh fish. "
+    "So we took the long way home, and talked about everything.",
 }
-READING = 9.0  # seconds that a script takes at a normal pace
-MAX_RECORDING = 30  # seconds
-HEARD = 0.03  # a louder microphone than this hears somebody speak
+READING = 24.0  # seconds that a script takes at a normal pace
+SHORT = 10.0  # seconds; with less the voice is clearly not as close
+MAX_RECORDING = 45  # seconds: time for a slow reader to finish, though no more than the first 30 are used
+NOTES = (  # while it records, until so many seconds
+    (audio.ENOUGH, f"Keep going. {audio.BEST_REFERENCE} is best."),
+    (audio.MAX_REFERENCE, "Enough for a good clone. Stop when you finish the text."),
+    (float("inf"), "That is all it needs. It will end with your last whole sentence."),
+)
 AUDIO_FILES = "Audio or video (*.wav *.mp3 *.m4a *.aac *.flac *.ogg *.opus *.wma *.aiff *.mp4 *.mov *.webm *.mkv)"
 
 
 class Script(TextBox):
-    """The text to read aloud. Its words turn green about as fast as they are read."""
+    """The text to read aloud, all of it in sight: in the middle of its room, and in the largest letters that
+    leave some of that free. Its words turn green about as fast as they are read."""
+
+    SIZES = ("script", "script_medium", "script_small", "script_least")
 
     def __init__(self):
-        super().__init__("Text to read aloud", "script", bare=True)
+        super().__init__("Text to read aloud", self.SIZES[0], bare=True)
         self.setReadOnly(True)
         self.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.viewport().setCursor(Qt.CursorShape.ArrowCursor)
-        self.grow(48, 48 * 7)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.textChanged.connect(self._fit)
+
+    def _fit(self) -> None:
+        for role in self.SIZES:
+            if (needed := self._height_in(role)) <= 0.85 * self.height():
+                break
+        if role != self.role:
+            self.set_type(role)
+        self.setViewportMargins(0, max(0, (self.height() - needed) // 2), 0, 0)
+
+    def _height_in(self, role: str) -> int:
+        trial = QTextDocument(self.toPlainText())
+        trial.setDocumentMargin(0)
+        trial.setDefaultFont(theme.font(role))
+        trial.setTextWidth(self.width())
+        trial.size()  # this is what lays it out
+        return theme.LINES[role] * trial.firstBlock().layout().lineCount()
 
     def show_read(self, share: float) -> None:
         words = self.toPlainText().split(" ")
@@ -61,6 +102,42 @@ class Script(TextBox):
         read.format = QTextCharFormat()
         read.format.setForeground(QColor(theme.colours().primary_text))
         self.setExtraSelections([read])
+
+
+class Follower:
+    """Guesses how much of a text has been read: by the time that somebody speaks, put right in every pause."""
+
+    PAUSE = 0.2  # seconds; a shorter silence is inside a word
+    NEAR = 25  # letters
+
+    def __init__(self, words: str):
+        # Nearly every pause is at one of these signs. Each is known by the share of the text up to there.
+        self._signs = [place / len(words) for place, sign in enumerate(words, 1) if sign in ",.!?।"]
+        self._near = self.NEAR / len(words)
+        self._pace = 1 / READING  # share of the text in a second
+        self._loudest = self._spoken = self._quiet = 0.0
+        self.share = 0.0
+
+    def hear(self, level: float, seconds: float) -> None:
+        if 0.12 * level > self._loudest:  # what was heard so far is silence next to this
+            self._spoken = self._quiet = self.share = 0.0
+        self._loudest = max(self._loudest, level)
+        if level > max(0.01, 0.12 * self._loudest):
+            self._quiet = 0.0
+        elif self._quiet < self.PAUSE:
+            self._quiet += seconds
+        else:
+            return
+        self._spoken += seconds
+        self.share = min(1.0, self.share + seconds * self._pace)
+        if self._quiet >= self.PAUSE:
+            self._spoken -= self._quiet
+            self.share -= self._quiet * self._pace
+            sign = min(self._signs, key=lambda sign: abs(sign - self.share))
+            if self._spoken > 0.5 and abs(sign - self.share) < self._near:
+                self.share = sign
+                pace = min(1.6 / READING, max(0.6 / READING, sign / self._spoken))
+                self._pace += 0.3 * (pace - self._pace)
 
 
 class RecordButton(widgets.Ringed, QAbstractButton):
@@ -110,7 +187,7 @@ class NewVoice(QWidget):
         self._library = library
         self._recorder = audio.Recorder()
         self._reference: audio.Reference | None = None  # what is known about the new recording
-        self._shown = ""  # the file whose sound is loaded
+        self._shown: tuple[Path, float] | None = None  # the clip whose sound is loaded, and its length
         self.recording = False
 
         self._back = IconButton("back", "Back to Clone")
@@ -140,12 +217,15 @@ class NewVoice(QWidget):
         booth = panel("stage")
         self._lead = label(role="label")
         self.language = Segmented("Language of the text", list(SCRIPTS))
+        place = self.language.sizePolicy()
+        place.setRetainSizeWhenHidden(True)  # or the text would move up as soon as the recording starts
+        self.language.setSizePolicy(place)
         self.script = Script()
-        self.wave = widgets.Waveform(72)
+        self.wave = widgets.Waveform(56)
         self.record = RecordButton()
         self.record.clicked.connect(self._toggle_recording)
         self.state = label(role="heading")
-        self._state_note = label(role="caption")
+        self._state_note = label(role="caption", wrap=True)
         self.mic_problem = label(tone="bad", wrap=True)
         words = column(gap=2)
         words.addStretch(1)
@@ -154,11 +234,9 @@ class NewVoice(QWidget):
         words.addStretch(1)
         foot = row(self.record, gap=16)
         foot.addLayout(words, 1)
-        layout = column(booth, (48, 28, 48, 32), 20)
+        layout = column(booth, (48, 24, 48, 28), 16)
         layout.addLayout(row(self._lead, 1, self.language))
-        layout.addStretch(1)
-        layout.addWidget(self.script)
-        layout.addStretch(1)
+        layout.addWidget(self.script, 1)
         layout.addWidget(self.wave)
         layout.addLayout(foot)
         layout.addWidget(self.mic_problem)
@@ -175,7 +253,7 @@ class NewVoice(QWidget):
         self.clip.problem.connect(self._show_review_problem)
         stage = panel("stage")
         column(stage, (24, 20, 24, 20)).addWidget(self.clip)
-        self.words = WordsEditor(self._library, lines=3)
+        self.words = WordsEditor(self._library, lines=(3, 5))
         self.clean = CleanCheck(self._library)
         self.allowed = Check("This is my voice, or I have permission to use it")
         self.allowed.toggled.connect(lambda _: self._refresh_save())
@@ -265,7 +343,8 @@ class NewVoice(QWidget):
         draft, facts, library = self._library.draft, self._reference, self._library
         self._tips_title.setText("This recording" if draft else "For a close clone")
         if draft is None or facts is None:
-            words = ("5 to 15 seconds is enough", "A quiet room, no fan or music", "One person, speaking normally")
+            best = f"{audio.BEST_REFERENCE} is best"
+            words = (best, "A quiet room, no fan or music", "One person, speaking normally")
             for tip, text in zip(self.tips, words):
                 tip.say(True, text)
             return
@@ -275,13 +354,12 @@ class NewVoice(QWidget):
             self.tips[0].say(False, "Some noise, so cleaning is on")
         else:
             self.tips[0].say(False, "Some noise behind the voice. Tick the box to clean it up.")
-        seconds = f"{facts.seconds:.0f} s"
-        if facts.shortened:
-            self.tips[1].say(True, f"A long recording. Its first {seconds} are used.")
-        elif facts.seconds < audio.GOOD_REFERENCE:
-            self.tips[1].say(False, f"Only {facts.seconds:.1f} s. 5 to 15 seconds gives a closer voice.")
+        if draft.seconds < SHORT:
+            self.tips[1].say(False, f"Only {draft.seconds:.1f} s. {audio.BEST_REFERENCE} gives a closer voice.")
+        elif facts.shortened or draft.seconds < facts.seconds - 0.1:
+            self.tips[1].say(True, f"{draft.seconds:.0f} s, up to your last whole sentence")
         else:
-            self.tips[1].say(True, f"{seconds}, a good length")
+            self.tips[1].say(True, f"{draft.seconds:.0f} s, a good length")
         if facts.clipped:
             self.tips[2].say(False, "Too loud, so it is distorted. Move back from the microphone.")
         elif facts.quiet:
@@ -292,7 +370,7 @@ class NewVoice(QWidget):
     def _on_updated(self, voice_id: str) -> None:
         draft = self._library.draft
         if draft is not None and draft.id == voice_id:
-            if self._shown != str(draft.wav):
+            if self._shown != (draft.wav, draft.seconds):
                 self._load_clip()
             self.clean.refresh()
             self.words.refresh()
@@ -300,8 +378,9 @@ class NewVoice(QWidget):
             self._show_review_problem("")
 
     def _load_clip(self) -> None:
-        self._shown = str(self._library.draft.wav)
-        self.clip.load(self._library.draft.wav)
+        draft = self._library.draft
+        self._shown = (draft.wav, draft.seconds)
+        self.clip.load(draft.wav)
 
     def _on_problem(self, voice_id: str, message: str) -> None:
         if self._library.draft is not None and self._library.draft.id == voice_id:
@@ -323,7 +402,7 @@ class NewVoice(QWidget):
     def _show_idle(self) -> None:
         self._lead.setText("Read this aloud")
         self.state.setText("Record")
-        self._state_note.setText("Takes about 10 seconds")
+        self._state_note.setText("Takes about 25 seconds")
         self.wave.set_levels([], "wave_source")
         self.script.setExtraSelections([])
 
@@ -366,8 +445,7 @@ class NewVoice(QWidget):
             self._say(self.mic_problem, str(error))
             return
         self._levels: list[float] = []
-        self._quiet = 0.0  # seconds since somebody was last heard
-        self._read = 0.0  # seconds that somebody was heard
+        self._follower = Follower(self.script.toPlainText())
         self._set_recording(True)
         self._lead.setText("Read at your normal pace")
         self._tick.start()
@@ -384,15 +462,10 @@ class NewVoice(QWidget):
         seconds, level = self._recorder.seconds, self._recorder.level
         self._levels.append(min(1.0, level * 1.6))
         self.wave.set_levels([max(pair) for pair in zip(self._levels[::2], self._levels[1::2])], "record")
-        # The pauses between words belong to reading; a longer silence does not.
-        self._quiet = 0.0 if level > HEARD else self._quiet + self._tick.interval() / 1000
-        if self._quiet < 0.5:
-            self._read += self._tick.interval() / 1000
-        self.script.show_read(min(1.0, self._read / READING))
+        self._follower.hear(level, self._tick.interval() / 1000)
+        self.script.show_read(self._follower.share)
         self.state.setText(f"Recording, {widgets.clock(seconds)}")
-        short = seconds < audio.GOOD_REFERENCE
-        enough = "Enough for a good clone. Stop when you finish the text."
-        self._state_note.setText("Keep going to at least 5 seconds" if short else enough)
+        self._state_note.setText(next(note for end, note in NOTES if seconds < end))
         if seconds >= MAX_RECORDING:
             self._finish_recording()
 
@@ -401,7 +474,8 @@ class NewVoice(QWidget):
         samples, rate = self._recorder.stop()
         self._set_recording(False)
         self._show_idle()
-        self._look_over(samples, rate, "My voice", SCRIPTS[self.language.value], self.mic_problem)
+        script, all_read = SCRIPTS[self.language.value], self._follower.share > 0.85
+        self._look_over(samples, rate, "My voice", self.mic_problem, script, all_read)
 
     # ----- a file, or the voice that comes with the app -----
 
@@ -417,7 +491,7 @@ class NewVoice(QWidget):
         except (audio.AudioError, OSError) as error:
             self._say(self.file_problem, str(error))
             return
-        self._look_over(samples, rate, path.stem, "", self.file_problem)
+        self._look_over(samples, rate, path.stem, self.file_problem)
 
     def _use_built_in(self) -> None:
         self._library.add_built_in()
@@ -448,15 +522,15 @@ class NewVoice(QWidget):
 
     # ----- looking it over -----
 
-    def _look_over(self, samples, rate: int, name: str, words: str, problem_place) -> None:
+    def _look_over(self, samples, rate: int, name: str, problem_place, script: str = "", all_read=False) -> None:
         try:
-            self._reference = self._library.start_draft(samples, rate, name, words)
+            self._reference = self._library.start_draft(samples, rate, name, script, all_read)
         except audio.AudioError as error:
             self._say(problem_place, str(error))
             return
         for place in (self.mic_problem, self.file_problem, self.review_problem):
             self._say(place, "")
-        self.again.setText("Record again" if words else "Start again")  # a file comes without its words
+        self.again.setText("Record again" if script else "Start again")
         self.name.setText(self._library.draft.name)
         self.allowed.setChecked(False)
         self._load_clip()

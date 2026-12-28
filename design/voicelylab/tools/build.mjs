@@ -69,10 +69,15 @@ VoiceStage:['Cloning',250,'vl-col',live('S.voices[0]',`e(V.VoiceStage, { voice: 
 - Cleaning up noise is offered here because it changes every sample.
 
 You provide: \`voice\` ({name, seed, seconds, lang, words}), \`clean\`, \`onClean\`, \`onWords\`, \`onNew\`.`],
-Composer:['Cloning',220,'vl-col',live('S.text.Bangla',`e(V.Composer, { text: s[0], onText: s[1], lang: null, speed: 'Normal', onLang: noop, onSpeed: noop })`),
-`Where the user types what the voice should say, with language, speed and pauses beneath. Text is set in \`composer\` (20/34) so Bangla conjuncts and vowel signs never touch the next line. The empty field says “Type or paste what the voice should say”.
+Composer:['Cloning',240,'vl-col',live('S.text.Bangla',`e(V.Composer, { text: s[0], onText: s[1], lang: null, speed: 'Normal', onLang: noop, onSpeed: noop, samples: 3, hint: s[0].trim() ? '' : 'Type something for the voice to say.', onGenerate: noop })`),
+`Where the user types what the voice should say, with language, speed and pauses beneath and the button that makes the samples at the lower right. Text is set in \`composer\` (20/34) so Bangla conjuncts and vowel signs never touch the next line. The empty field says “Type or paste what the voice should say”.
 
-The language is detected from the text and shown as “Detected: Bangla”, so most people never open that list. \`lang\` is \`null\` until the user picks one.`],
+- **Generate** stands in this card because the text is what the user has just finished. It says how many samples will come: “Generate 3 samples”. While they are made, “Stop” takes its place.
+- The line above it counts the characters. When something is missing it says that instead: “Tick at least one model.”
+- In a narrow card the button goes below the tools, with that line beside it. The button’s key is left out where there is no room for it.
+- The language is detected from the text and shown as “Detected: Bangla”, so most people never open that list. \`lang\` is \`null\` until the user picks one.
+
+You provide: \`text\`, \`lang\` and \`speed\` with their \`onText\`, \`onLang\` and \`onSpeed\`, \`samples\` (how many), \`hint\` (what is missing), \`onGenerate\`, and \`onStop\` only while samples are made.`],
 ModelRow:['Cloning',430,'vl-col',live('true',`e(React.Fragment, null, e(V.ModelRow, { model: S.models[0], checked: s[0], onChange: s[1] }), e(V.ModelRow, { model: S.models[1], checked: true, onChange: noop }), e(V.ModelRow, { model: S.models[3], onDownload: noop }), e(V.ModelRow, { model: S.models[3], progress: .42 }))`),
 `One model in the Clone screen’s side panel: tick it, or download it first.
 
@@ -90,21 +95,24 @@ SampleRow:['Cloning',372,'vl-col',many(`e('div', { className: 'panel lines sampl
 
 You provide: \`n\`, its place in the card from 1, \`model\`, and one of \`progress\`, \`failed\` or \`stopped\` until it is finished.`],
 SampleCard:['Cloning',510,'vl-col',live('false',`e(React.Fragment, null, e(V.SampleCard, { run: S.runs[0], onDelete: noop }), e(V.SampleCard, { run: S.runs[1], open: s[0], onToggle: function () { s[1](!s[0]); }, onDelete: noop }))`),
-`One text in one voice, with every sample made from it. The newest card is open under “Samples”; the ones before it are folded under “Earlier”.
+`One text in one voice, with every sample made from it. The newest card is open under “Generated samples”; the ones before it are folded under “Earlier”.
 
-- “Play original” plays the voice these samples were cloned from, so the user can go back and forth by ear.
+- It has no button for the original voice. That one plays from the stage above, and a second button for it only makes people wonder which is which.
 - The card keeps the name of the voice it was made with, whichever voice is selected now.
 - Before the first card, a dashed field says “Your samples appear here”.
 
 You provide: \`run\` ({text, voice, models, when, at, stopped}), \`onDelete\`, and \`open\` with \`onToggle\` for a card that folds.`],
 ScriptBooth:['Cloning',560,'vl-col',`function Demo() { var s = React.useState(null), l = React.useState('Bangla');
-  React.useEffect(function () { if (s[0] == null) return; if (s[0] >= 12) { s[1](null); return; } var t = setTimeout(function () { s[1](s[0] + .1); }, 100); return function () { clearTimeout(t); }; }, [s[0]]);
+  React.useEffect(function () { if (s[0] == null) return; if (s[0] >= 45) { s[1](null); return; } var t = setTimeout(function () { s[1](s[0] + .1); }, 100); return function () { clearTimeout(t); }; }, [s[0]]);
   return e('div', { style: { display: 'grid', height: 520 } }, e(V.ScriptBooth, { lang: l[0], onLang: l[1], seconds: s[0], onRecord: function () { s[1](s[0] == null ? 0 : null); } })); }
 ReactDOM.createRoot(document.getElementById('root')).render(e(Demo));`,
-`Recording a voice. The words to read are large enough to read at arm’s length, and turn green at a normal reading pace while the microphone level draws beneath.
+`Recording a voice. The words to read take about 25 seconds. They turn green as they are read, while the microphone level draws beneath.
 
+- All of the text is in sight. It is set in \`script\`, and in 26, 22 or 18px where the room is small, always with lines 1.6 times as tall.
+- The green follows the reader: it stands still in a pause, and every pause puts it right at the nearest comma or full stop.
 - Red appears only here and on Record: red means the microphone.
-- Under 5 seconds, ask for more. After that, say it is enough.
+- 15 to 30 seconds is best. Before that, say to keep going. After 15, say it is enough and let the reader finish. After 30, say that no more is needed.
+- A recording always ends with a whole sentence. The next screen says so when a part was left out: “19 s, up to your last whole sentence”.
 - Press Record in this preview to see it run. The level is simulated.`],
 Sidebar:['Navigation',640,'',live(`['clone','v1']`,`e('div', { style: { width: 232, height: 640, display: 'grid' } }, e(V.Sidebar, { screen: s[0][0], voice: s[0][1], voices: S.voices, go: function (x) { s[1]([x, s[0][1]]); }, pick: function (x) { s[1](['clone', x]); } }))`),
 `Moves between the tools and between voices. The tools come first, with Clone on top; saved voices sit in the middle, so switching voice is always one click; the library and settings stay at the foot. Picking a voice from any screen opens it in Clone.`],

@@ -1,8 +1,8 @@
 # SampleCard
 
-One text in one voice, with every sample made from it. The newest card is open under “Samples”; the ones before it are folded under “Earlier”.
+One text in one voice, with every sample made from it. The newest card is open under “Generated samples”; the ones before it are folded under “Earlier”.
 
-- “Play original” plays the voice these samples were cloned from, so the user can go back and forth by ear.
+- It has no button for the original voice. That one plays from the stage above, and a second button for it only makes people wonder which is which.
 - The card keeps the name of the voice it was made with, whichever voice is selected now.
 - Before the first card, a dashed field says “Your samples appear here”.
 

@@ -17,7 +17,7 @@ export interface ProgressProps { value: number; label: string }
 export interface MenuProps { label: string; items: { name: string; danger?: boolean; onPick?: () => void }[]; open?: boolean }
 export interface ConfirmProps { text: string; yes?: string; focus?: boolean; onYes?: () => void; onNo?: () => void }
 export interface VoiceStageProps { voice: Voice; clean: boolean; onClean: (on: boolean) => void; onWords: (words: string) => void; onNew: () => void }
-export interface ComposerProps { text: string; onText: (text: string) => void; lang: string | null; onLang: (lang: string | null) => void; speed: string; onSpeed: (speed: string) => void }
+export interface ComposerProps { text: string; onText: (text: string) => void; lang: string | null; onLang: (lang: string | null) => void; speed: string; onSpeed: (speed: string) => void; samples: number; hint?: string; onGenerate: () => void; onStop?: (() => void) | null }
 export interface ModelRowProps { model: Model; checked?: boolean; onChange?: (on: boolean) => void; progress?: number | null; onDownload?: () => void }
 export interface SampleRowProps { n: number; model: Model; best?: boolean; progress?: number | null; stopped?: boolean; failed?: string }
 export interface SampleCardProps { run: Run; open?: boolean; onToggle?: () => void; onDelete: () => void }

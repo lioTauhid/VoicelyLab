@@ -1,13 +1,14 @@
 """The ears of the app: which words are spoken in a clip, and how alike two voices are.
 
     python -m kontholab.listen match <reference.wav> <result.wav>   how alike the two voices are
-    python -m kontholab.listen transcribe <clip.wav>                the words spoken in a clip
+    python -m kontholab.listen transcribe <clip.wav> [<text>]       the words spoken in a clip, perhaps read from a text
     python -m kontholab.listen clean <recording.wav> <new.wav>      a copy without noise and long pauses
 
 A model process also listens to its own work with Checker, and speaks a piece again when words are wrong.
 """
 
 import json
+import math
 import os
 import re
 import sys
@@ -130,27 +131,21 @@ def _joined(results) -> str:
 
 def _timed(hear, parts: list[np.ndarray]) -> list[tuple[str, float]]:
     """Every bit of a word that is heard, and at which second of the clip."""
-    found, start = [], -len(SILENCE)
+    found, start = [], 0.0
     for part in parts:
-        result = hear(part)
-        found += [(token, start / RATE + at) for token, at in zip(result.tokens, result.timestamps)]
-        start += len(part)
+        result, length = hear(part), len(part) / RATE
+        # The first one can seem to be in the silence that was put before the part, and the last one in that after it.
+        times = (min(length, max(0.0, at - len(SILENCE) / RATE)) for at in result.timestamps)
+        found += [(token, start + at) for token, at in zip(result.tokens, times)]
+        start += length
     return found
 
 
 def _phrases(samples: np.ndarray, noisy: bool = False) -> list[np.ndarray]:
-    """The clip cut in the middle of every pause, into phrases of at least one second.
-
-    With noise behind the voice no moment is really quiet. `noisy` also takes for a pause what is hardly
-    louder than the quietest moments, and so finds some that are none."""
-    levels = audio.frame_levels(samples, RATE)
-    step = int(RATE * 0.02)
-    lowest, loudest = np.percentile(levels, (5, 95))
-    limit = max(loudest - 25, min(lowest + 6, loudest - 12)) if noisy else loudest - 25
-    quiet = np.concatenate([[False], levels < limit, [False]])
-    edges = np.flatnonzero(np.diff(quiet.astype(int))).reshape(-1, 2)  # where each quiet stretch starts, ends
+    """The clip cut in the middle of every pause, into phrases of at least one second."""
+    step = int(RATE * audio.FRAME)
     phrases, start = [], 0
-    for first, last in edges:
+    for first, last in audio.pauses(samples, RATE, noisy):
         cut = (first + last) // 2 * step
         if (last - first) * step >= PAUSE * RATE and cut - start >= RATE:
             phrases.append(samples[start:cut])
@@ -169,8 +164,16 @@ def _short(samples: np.ndarray) -> list[np.ndarray]:
     return [*parts, samples]
 
 
-def transcribe(path: str) -> str:
-    samples = _load(path)
+def transcribe(path: str, script: str = "") -> dict:
+    """The `words` spoken in a clip.
+
+    When somebody reads from `script` they are those of the sentences that were read to their end, with all their
+    signs. If more is said after those, because the recording stops inside a sentence, `end` is the second between."""
+    samples, script = _load(path), unicodedata.normalize("NFC", script)  # a Mac hands over letters like ো in two parts
+    return _followed(samples, script) or {"words": _written_down(samples), "end": None}
+
+
+def _written_down(samples: np.ndarray) -> str:
     words = _AnyLanguage().hear(samples)
     if text.guess_language(words) == "bn" and installed(catalog.TRANSCRIBER_BN):
         return _Bangla().hear(samples) or words
@@ -180,17 +183,89 @@ def transcribe(path: str) -> str:
 # ----- a clip and its words -----
 
 
-def only_its_words(samples: np.ndarray, rate: int, words: str) -> np.ndarray:
-    """The clip without anything that is said before or after `words`.
+def _followed(samples: np.ndarray, script: str) -> dict | None:
+    """What `transcribe` finds of a script, or None when it was not read."""
+    language, sentences = text.guess_language(script), text.sentences(script)
+    if not sentences or not can_hear(language):
+        return None
+    heard = _heard(samples, language)
+    read = _read([letters(one, language) for one in sentences], "".join(letter for letter, _ in heard))
+    if not read:
+        return None
+    after, end = read[-1][1], None
+    if len(heard) - after >= 3:  # one or two letters are only a breath
+        end = _gap(samples, RATE, heard[after - 1][1], heard[after][1]) / RATE
+        if end < audio.GOOD_REFERENCE:
+            return None
+    return {"words": " ".join(sentences[place] for place, _ in read), "end": end}
 
-    A recording is cut after 15 seconds, often a word or two into the next sentence. A model that is told the
-    words of its clip then takes the first words of the new text for those, and leaves them out."""
-    language = text.guess_language(words)
-    if not can_check(language):
-        return samples
+
+def _heard(samples: np.ndarray, language: str) -> list[tuple[str, float]]:
+    """Every letter that is heard, and at which second."""
     recognizer = _Bangla() if language == "bn" else _AnyLanguage()
-    tokens = recognizer.timed(audio.resample(samples, rate, RATE))
-    heard = [(letter, at) for token, at in tokens for letter in letters(token, language)]
+    return [(letter, at) for token, at in recognizer.timed(samples) for letter in letters(token, language)]
+
+
+def _read(wanted: list[str], heard: str) -> list[tuple[int, int]]:
+    """Which of these sentences are heard to their end, and after how many letters each of them ends.
+
+    Nothing when something else is said, or much besides them."""
+    reached = _reached("".join(wanted), heard)
+    read, start, before = [], 0, 0
+    for place, sentence in enumerate(wanted):
+        start += len(sentence)
+        if start > len(reached) + 2:  # the reading stops inside this one; its last letters are easily missed
+            break
+        after = reached[min(start, len(reached) - 1)]
+        if after - before > len(sentence) + 20:
+            return []
+        if after - before >= 0.6 * len(sentence):  # else it was left out
+            read.append((place, after))
+        before = after
+    return read
+
+
+def _reached(wanted: str, heard: str) -> list[int]:
+    """How many letters are heard by the time the first 0, 1, 2... letters of a text are read.
+
+    The list ends where the reading does. It is empty when half of the letters or more are others."""
+    rows = list(_rows(wanted, heard))
+    read = min(range(len(rows)), key=lambda count: (rows[count][-1], -count))
+    if rows[read][-1] >= read / 2:
+        return []
+    reached, count = [0] * (read + 1), len(heard)
+    reached[read] = count
+    while read:
+        here, before, letter = rows[read][count], rows[read - 1], wanted[read - 1]
+        if letter != ANYTHING and count and here == before[count - 1] + (letter != heard[count - 1]):
+            read, count = read - 1, count - 1
+        elif here == before[count] + (letter != ANYTHING):
+            read -= 1
+        else:
+            count -= 1
+            continue
+        reached[read] = count
+    return reached
+
+
+def only_its_words(
+    samples: np.ndarray, rate: int, words: str, most: float = math.inf
+) -> tuple[np.ndarray, str]:
+    """The clip without anything that is said before or after `words`, and the words.
+
+    A recording can end a word or two after those that are written down. A model that is told the words of its
+    clip then takes the first words of the new text for those, and leaves them out.
+
+    When the clip is longer than `most` seconds, both end with the last whole sentence before that."""
+    language = text.guess_language(words)
+    if not can_hear(language):
+        return samples, words
+    heard = _heard(audio.resample(samples, rate, RATE), language)
+    if len(samples) > most * rate:
+        words, after = _first_sentences(words, language, heard, most)
+        if after < len(heard):
+            samples = _ended(samples[: _gap(samples, rate, heard[after - 1][1], min(most, heard[after][1]))], rate)
+            heard = heard[:after]
     wanted, spoken = letters(words, language), "".join(letter for letter, _ in heard)
     late = _too_much(wanted, spoken)
     early = _too_much(wanted[::-1], spoken[::-1])
@@ -198,7 +273,26 @@ def only_its_words(samples: np.ndarray, rate: int, words: str) -> np.ndarray:
         samples = _ended(samples[: _gap(samples, rate, heard[-late - 1][1], heard[-late][1])], rate)
     if early:
         samples = samples[_gap(samples, rate, heard[early - 1][1], heard[early][1]) :]
-    return samples
+    return samples, words
+
+
+def _first_sentences(words: str, language: str, heard: list[tuple[str, float]], most: float) -> tuple[str, int]:
+    """The words up to the last whole sentence before second `most`, and how many letters are heard by then.
+
+    Words that were only heard have no full stops, and a sentence can be very long. The longest pause is used then."""
+    single = words.split()
+    reached = _reached(letters(words, language), "".join(letter for letter, _ in heard))
+    ends = []
+    for count, word in enumerate(single, 1):
+        place = len(letters(" ".join(single[:count]), language))
+        after = reached[place] if place < len(reached) else 0
+        if 0 < after < len(heard) and most / 2 <= heard[after - 1][1] <= most - 0.3:
+            ends.append((heard[after][1] - heard[after - 1][1], count, after, word[-1] in text.FULL_STOPS))
+    if not ends:
+        return words, len(heard)
+    whole = [end for end in ends if end[-1]]
+    _, count, after, _ = whole[-1] if whole else max(ends)
+    return " ".join(single[:count]), after
 
 
 def _too_much(wanted: str, heard: str) -> int:
@@ -214,10 +308,11 @@ def _too_much(wanted: str, heard: str) -> int:
 
 def _gap(samples: np.ndarray, rate: int, before: float, after: float) -> int:
     """Where it is quietest between two moments."""
-    first, last = int(before * rate), int((after + 0.05) * rate)
     size = int(rate * 0.04)
+    last = min(len(samples), int((after + 0.05) * rate))
+    first = max(0, min(int(before * rate), last - size))
     power = np.convolve(samples[first:last] ** 2, np.ones(size), mode="valid")
-    return first + size // 2 + int(power.argmin()) if len(power) else last
+    return first + size // 2 + int(power.argmin())
 
 
 def _ended(samples: np.ndarray, rate: int) -> np.ndarray:
@@ -251,10 +346,13 @@ class Heard:
         return self.match - 5 * self.wrong / max(1, self.letters)
 
 
-def can_check(language: str) -> bool:
+def can_hear(language: str) -> bool:
     """Only languages whose numbers can be written out as words: others would look wrong when they are right."""
-    needed = (catalog.TRANSCRIBER_BN if language == "bn" else catalog.TRANSCRIBER, catalog.SPEAKER_CHECK)
-    return language in SPARE and all(map(installed, needed))
+    return language in SPARE and installed(catalog.TRANSCRIBER_BN if language == "bn" else catalog.TRANSCRIBER)
+
+
+def can_check(language: str) -> bool:
+    return can_hear(language) and installed(catalog.SPEAKER_CHECK)
 
 
 def letters(words: str, language: str) -> str:
@@ -271,16 +369,22 @@ def wrong_letters(wanted: str, heard: str) -> int:
 
 def _wrong_so_far(wanted: str, heard: str) -> list[int]:
     """The same for the first 0, 1, 2... letters of what was heard, up to all of them."""
-    row = list(range(len(heard) + 1))
-    for letter in wanted:
-        anything = letter == ANYTHING
-        last, row[0] = row[0], row[0] + (not anything)
-        for j, other in enumerate(heard, 1):
-            if anything:
-                row[j] = min(row[j], row[j - 1])
-            else:
-                last, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, last + (letter != other))
+    *_, row = _rows(wanted, heard)
     return row
+
+
+def _rows(wanted: str, heard: str):
+    """That list for the first 0, 1, 2... letters of the text, up to all of them."""
+    row = list(range(len(heard) + 1))
+    yield row
+    for letter in wanted:
+        above, row = row, [row[0] + (letter != ANYTHING)]
+        for j, other in enumerate(heard, 1):
+            if letter == ANYTHING:
+                row.append(min(above[j], row[-1]))
+            else:
+                row.append(min(above[j] + 1, row[-1] + 1, above[j - 1] + (letter != other)))
+        yield row
 
 
 class Checker:

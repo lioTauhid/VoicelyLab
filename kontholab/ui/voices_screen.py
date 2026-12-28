@@ -5,7 +5,7 @@ import time
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QGridLayout, QLineEdit, QWidget
 
-from .. import catalog, voices
+from .. import audio, catalog, voices
 from ..text import guess_language
 from . import widgets
 from .library import Library
@@ -146,7 +146,7 @@ class VoicesScreen(QWidget):
         self._invite = label(role="label")
         record = Button("Record", icon="mic")
         record.clicked.connect(self.new)
-        self._empty.add(self._invite, label("5 to 15 seconds is enough", "caption"), record)
+        self._empty.add(self._invite, label(f"{audio.BEST_REFERENCE} is best", "caption"), record)
         library.listed.connect(self._refresh_if_seen)
         library.updated.connect(lambda _: self._refresh_if_seen())
 

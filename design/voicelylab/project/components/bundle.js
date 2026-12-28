@@ -183,9 +183,9 @@ var RUNS = [
   { id: 'r1', text: 'আর ১৯৫২ সালের একুশে ফেব্রুয়ারি এই ভাষার জন্যই মানুষ প্রাণ দিয়েছিল।', voice: VOICES[1], models: ['omnivoice', 'chatterbox-bn'], when: '26 Dec, 21:40' }
 ];
 var SCRIPTS = {
-  Bangla: 'আজ সকালে হালকা বৃষ্টি হচ্ছিল, তাই ছাতা নিয়ে বের হলাম। মোড়ের দোকানে গরম চা খেয়ে মনটা একদম ভালো হয়ে গেল।',
-  English: 'This morning I walked to the market while it was still quiet. The bread was warm, the coffee was strong, and nobody was in a hurry.'
-};
+  Bangla: 'আজ সকালে ঝিরঝির বৃষ্টি হচ্ছিল, তাই ছাতা নিয়ে বের হলাম। মোড়ের দোকানে গরম চা খেয়ে মনটা একদম ভালো হয়ে গেল। হঠাৎ দেখি, ভিড়ের মধ্যে পুরোনো এক বন্ধু দাঁড়িয়ে আছে! সে হেসে জিজ্ঞেস করল, এই বৃষ্টিতে কোথায় যাচ্ছ? আমি বললাম, ঢাকার সবচেয়ে বড় ইলিশটা কিনতে। তারপর দুজনে গল্প করতে করতে ধীরে ধীরে ঘরে ফিরলাম।',
+  English: 'This morning I walked to the market while it was still quiet. The bread was warm, the coffee was strong, and nobody was in a hurry. Then I saw an old friend by the bridge, for the first time in years! She laughed and asked, where are you going with that umbrella? I said I was only looking for some fresh fish. So we took the long way home, and talked about everything.'
+}, READING = 24, BEST = '15 to 30 seconds';
 
 /* ---------- composites ---------- */
 function VoiceStage(p) {
@@ -198,15 +198,19 @@ function VoiceStage(p) {
       v.words.trim() ? h('span.t-cap.t-good.row', h(Icon, { name: 'check', size: 16 }), 'Words filled in') : h('span.t-cap.t-warn.row', h(Icon, { name: 'warn', size: 16 }), 'Words missing'),
       h('span.grow'), h(Check, { checked: p.clean, onChange: p.onClean }, 'Clean up background noise')),
     o[0] && h('div', { style: { display: 'grid', gap: 6 } }, h('label.lab', 'Words spoken in this clip', h('textarea.field', { rows: 2, value: v.words, onChange: function (e) { p.onWords(e.target.value); } })),
-      h('div.row', h('span.t-cap.grow', 'Correct anything that was heard wrong. Some models need these words.'), h(Button, { variant: 'link', style: { marginRight: -8 }, disabled: L[0], onClick: fill }, L[0] ? 'Listening…' : 'Fill in for me'))));
+      h('div.row', h('span.t-cap.grow', 'Correct anything that differs from the clip. Some models need these words.'), h(Button, { variant: 'link', style: { marginRight: -8 }, disabled: L[0], onClick: fill }, L[0] ? 'Listening…' : 'Fill in for me'))));
 }
+/** The text and all that is done with it. The line above the button counts, or says what is missing. */
 function Composer(p) {
-  var langs = ['Detected: ' + guess(p.text), 'Bangla', 'English'];
+  var langs = ['Detected: ' + guess(p.text), 'Bangla', 'English'], n = p.text.trim().length;
   return h('section.vl.panel.comp', { 'aria-label': 'Text to speak' },
     h('textarea', { 'aria-label': 'Text to speak', value: p.text, placeholder: 'Type or paste what the voice should say', onChange: function (e) { p.onText(e.target.value); } }),
-    h('div.row', h(Select, { label: 'Language', value: p.lang || langs[0], options: langs, onChange: function (l) { p.onLang(l === langs[0] ? null : l); } }),
-      h(Select, { label: 'Speed', prefix: 'Speed', value: p.speed, options: ['Slow', 'A little slower', 'Normal', 'A little faster', 'Fast'], onChange: p.onSpeed }),
-      h(Button, { variant: 'link', onClick: function () { p.onText(p.text + ' [pause 1s] '); } }, 'Add a pause'), h('span.grow'), h('span.t-cap.count', p.text.trim().length + ' characters')));
+    h('div.under', h('span.t-cap.note', p.hint || n + (n === 1 ? ' character' : ' characters')),
+      h('div.row', h(Select, { label: 'Language', value: p.lang || langs[0], options: langs, onChange: function (l) { p.onLang(l === langs[0] ? null : l); } }),
+        h(Select, { label: 'Speed', prefix: 'Speed', value: p.speed, options: ['Slow', 'A little slower', 'Normal', 'A little faster', 'Fast'], onChange: p.onSpeed }),
+        h(Button, { variant: 'link', onClick: function () { p.onText(p.text + ' [pause 1s] '); } }, 'Add a pause')),
+      p.onStop ? h(Button, { icon: 'stop', onClick: p.onStop }, 'Stop')
+        : h(Button, { variant: 'primary', disabled: !!p.hint, shortcut: /Mac|iP/.test(navigator.platform) ? '⌘ Return' : 'Ctrl+Enter', onClick: p.onGenerate }, p.samples > 1 ? 'Generate ' + p.samples + ' samples' : 'Generate')));
 }
 function ModelRow(p) {
   var m = p.model;
@@ -227,13 +231,12 @@ function SampleRow(p) {
 }
 /** One text in one voice, with the samples made from it. It keeps the voice it was made with, whichever voice is selected now. */
 function SampleCard(p) {
-  var r = p.run, v = r.voice, busy = r.at != null, A = useState(false), pl = usePlay(v.seconds), open = p.open !== false;
+  var r = p.run, v = r.voice, busy = r.at != null, A = useState(false), open = p.open !== false;
   var list = r.models.map(model), made = busy ? [] : list.filter(function (m, i) { return r.stopped == null || i + 1 <= r.stopped; }), n = made.length;
   var best = made.length > 1 && made.slice().sort(function (a, b) { return b.match - a.match; })[0];
   return h('article.vl.panel.lines.samples', { 'aria-label': 'Samples in ' + v.name + ', ' + r.when },
     h('div.runh', A[0] ? h(Confirm, { text: n > 1 ? 'Delete these ' + n + ' samples?' : 'Delete this sample?', onYes: p.onDelete, onNo: function () { A[1](false); } })
       : h('div.row', h('div.grow', h('div.clip', { title: r.text }, r.text), h('div.t-cap', v.name + ' · ' + r.when + (open ? '' : ' · ' + (n ? n + (n > 1 ? ' samples' : ' sample') : 'stopped')))),
-        open && h(Button, { icon: pl[0] == null ? 'play' : 'stop', onClick: pl[1] }, pl[0] == null ? 'Play original' : 'Stop original'),
         !busy && h(IconButton, { icon: 'trash', label: n > 1 ? 'Delete these samples' : 'Delete this sample', onClick: function () { n ? A[1](true) : p.onDelete(); } }),
         p.onToggle && h(IconButton, { icon: 'down', expanded: open, label: open ? 'Hide these samples' : 'Show these samples', onClick: p.onToggle }))),
     open && list.map(function (m, i) { return h(SampleRow, { key: m.id + busy, n: i + 1, model: m, best: m === best, stopped: !busy && made.indexOf(m) < 0, progress: busy ? Math.max(0, Math.min(1, r.at - i)) : null }); }));
@@ -260,7 +263,14 @@ function CloneScreen(p) {
   var use = can.filter(function (m) { return m.ready && K[0][m.id]; });
   var hint = !T[0].trim() ? 'Type something for the voice to say.' : !use.length ? 'Tick at least one model.' : '';
   var setLang = function (l) { L[1](l); if (l && (T[0] === TEXT.Bangla || T[0] === TEXT.English)) T[1](TEXT[l]); };
-  var go = function () { p.generate(v, use.map(function (m) { return m.id; }), T[0].trim()); setTimeout(function () { top.current && top.current.scrollIntoView({ block: 'start', behavior: still() ? 'auto' : 'smooth' }); }, 60); };
+  var go = function () { p.generate(v, use.map(function (m) { return m.id; }), T[0].trim()); setTimeout(show, 60); };
+  // The page moves no more than the new samples need, each 38px taller once it is there, and never past the text, where Stop is.
+  var show = function () {
+    var card = top.current && top.current.querySelector('.samples'); if (!card) return;
+    var view = top.current.closest('.scroll'), edge = view.getBoundingClientRect(), text = view.querySelector('.comp').getBoundingClientRect();
+    var need = card.getBoundingClientRect().bottom + 38 * use.length + 16 - edge.bottom;
+    view.scrollBy({ top: Math.min(Math.max(0, need), text.top - 16 - edge.top), behavior: still() ? 'auto' : 'smooth' });
+  };
   useEffect(function () {
     var f = function (e) { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !busy && !hint) { e.preventDefault(); go(); } };
     window.addEventListener('keydown', f); return function () { window.removeEventListener('keydown', f); };
@@ -268,8 +278,8 @@ function CloneScreen(p) {
   return h('div.studio',
     h('div.scroll', h('div.stack',
       h(VoiceStage, { key: v.id, voice: v, clean: C[0], onClean: C[1], onWords: function (w) { p.edit(v.id, { words: w }); }, onNew: function () { p.go('new'); } }),
-      h(Composer, { text: T[0], onText: T[1], lang: L[0], onLang: setLang, speed: S[0], onSpeed: S[1] }),
-      h('section.runs', { ref: top, 'aria-label': 'Samples' }, h('h2.t-heading', 'Samples'),
+      h(Composer, { text: T[0], onText: T[1], lang: L[0], onLang: setLang, speed: S[0], onSpeed: S[1], samples: use.length, hint: busy ? '' : hint, onGenerate: go, onStop: busy ? p.stop : null }),
+      h('section.runs', { ref: top, 'aria-label': 'Generated samples' }, h('h2.t-heading', 'Generated samples'),
         h('p.sr', { 'aria-live': 'polite' }, busy ? 'Speaking sample ' + (Math.floor(runs[0].at) + 1) + ' of ' + runs[0].models.length : ''),
         runs.length ? h(SampleCard, { key: runs[0].id, run: runs[0], onDelete: function () { p.forget(runs[0].id); } })
           : h('div.drop', h('div.t-label', 'Your samples appear here'), h('div.t-cap', 'Every ticked model speaks the same text, so you can compare them.')),
@@ -279,34 +289,46 @@ function CloneScreen(p) {
       h('div.in', h('div.row', h('h2.t-heading.grow', 'Models'), h('span.t-cap', 'for ' + lang)), h('p.t-cap', 'Each ticked model makes one sample.'),
         h('div.lines', can.map(function (m) { return h(ModelRow, { key: m.id, model: m, checked: !!K[0][m.id], progress: m.id === 'zonos3' ? D[0] : null, onDownload: function () { D[1](0); }, onChange: function (on) { var k = Object.assign({}, K[0]); k[m.id] = on; K[1](k); } }); })),
         not.length > 0 && h('div', { style: { borderTop: '1px solid var(--line)', paddingTop: 8 } }, h(Button, { variant: 'link', style: { marginLeft: -8 }, 'aria-expanded': O[0], onClick: function () { O[1](!O[0]); } }, not.length + (O[0] ? ' that do not speak ' : ' more do not speak ') + lang), O[0] && not.map(function (m) { return h('div.t-cap', { key: m.id, style: { padding: '4px 0' } }, m.name + ' · ' + m.langs); }))),
-      h('div.foot', h(Check, { checked: F[0], onChange: F[1] }, 'Studio finish'), h(Check, { checked: W[0], onChange: W[1] }, 'Speak unclear parts again'),
-        busy ? h(Button, { size: 'lg', wide: true, icon: 'stop', onClick: p.stop }, 'Stop')
-          : h(Button, { variant: 'primary', size: 'lg', wide: true, disabled: !!hint, shortcut: /Mac|iP/.test(navigator.platform) ? '⌘ Return' : 'Ctrl+Enter', onClick: go }, use.length > 1 ? 'Generate ' + use.length + ' samples' : 'Generate'),
-        !busy && hint && h('span.t-cap', hint))));
+      h('div.foot', h(Check, { checked: F[0], onChange: F[1] }, 'Studio finish'), h(Check, { checked: W[0], onChange: W[1] }, 'Speak unclear parts again'))));
 }
 
+/** The largest letters in which all of the text is in sight, with some room left. */
+function useFit(text) {
+  var box = R.useRef(null);
+  R.useLayoutEffect(function () {
+    function fit() { var words = box.current.firstChild; [30, 26, 22, 18].some(function (px) { words.style.fontSize = px + 'px'; return words.offsetHeight <= .85 * box.current.clientHeight; }); }
+    fit(); var seen = new ResizeObserver(fit); seen.observe(box.current); seen.observe(box.current.firstChild);
+    return function () { seen.disconnect(); };
+  }, [text]);
+  return box;
+}
 function ScriptBooth(p) {
-  var words = SCRIPTS[p.lang].split(' '), on = p.seconds != null, said = on ? Math.floor(p.seconds * words.length / 9) : 0, loud = on && bars(9, 400);
+  var words = SCRIPTS[p.lang].split(' '), on = p.seconds != null, said = on ? Math.floor(p.seconds * words.length / READING) : 0, box = useFit(p.lang), loud = on && bars(9, 400);
   var level = Array.from({ length: 300 }, function (_, i) { var k = on ? Math.floor(p.seconds * 10) - 299 + i : -1; return k < 0 ? .05 : loud[k % 400]; }); // the newest is on the right
   return h('section.vl.booth', h('div.row', h('span.grow.t-label', on ? 'Read at your normal pace' : 'Read this aloud'), !on && h(Segmented, { label: 'Script language', options: ['Bangla', 'English'], value: p.lang, onChange: p.onLang })),
-    h('div.words', h('p.t-script', words.map(function (w, i) { return h('span', { key: i, className: i < said ? 'said' : '' }, w + ' '); }))),
+    h('div.words', { ref: box }, h('p.t-script', words.map(function (w, i) { return h('span', { key: i, className: i < said ? 'said' : '' }, w + ' '); }))),
     h(Waveform, { level: level, tone: on ? 'live' : 'source', label: on ? 'Microphone level' : 'Microphone is off' }),
     h('div.row.gap4', h('button.rec', { type: 'button', 'aria-label': on ? 'Stop recording' : 'Record', onClick: p.onRecord }, h(Icon, { name: on ? 'stop' : 'mic', size: 34 })),
-      h('div.grow', h('div.t-heading', on ? 'Recording, ' + clock(p.seconds) : 'Record'), h('div.t-cap', on ? (p.seconds < 5 ? 'Keep going to at least 5 seconds' : 'Enough for a good clone. Stop when you finish the text.') : 'Takes about 10 seconds'))));
+      h('div.grow', h('div.t-heading', on ? 'Recording, ' + clock(p.seconds) : 'Record'), h('div.t-cap', !on ? 'Takes about 25 seconds' : p.seconds < 15 ? 'Keep going. ' + BEST + ' is best.' : p.seconds < 30 ? 'Enough for a good clone. Stop when you finish the text.' : 'That is all it needs. It will end with your last whole sentence.'))));
 }
 function NewVoiceScreen(p) {
   var S = useState(null), L = useState('Bangla'), G = useState(null), N = useState(p.first ? 'My voice' : 'My voice 2'), W = useState(''), OK = useState(false), C = useState(false);
-  useEffect(function () { if (S[0] == null) return; if (S[0] >= 12) { stop(); return; } var t = setTimeout(function () { S[1](S[0] + .1); }, 100); return function () { clearTimeout(t); }; }, [S[0]]);
-  function stop() { G[1]({ seconds: Math.max(5, Math.round(S[0])) }); W[1](SCRIPTS[L[0]]); C[1](false); S[1](null); }
+  useEffect(function () { if (S[0] == null) return; if (S[0] >= 45) { stop(); return; } var t = setTimeout(function () { S[1](S[0] + .1); }, 100); return function () { clearTimeout(t); }; }, [S[0]]);
+  function stop() { // the clip ends with the last whole sentence that was read
+    var all = SCRIPTS[L[0]], upto = Math.min(1, S[0] / READING) * all.length, read = '';
+    all.match(/[^।.!?]+[।.!?]\s*/g).forEach(function (one) { if ((read + one).trim().length <= upto + 1) read += one; });
+    G[1]({ seconds: Math.max(1, Math.round(read ? read.length / all.length * READING : S[0])), cut: !!read && read.length < all.length });
+    W[1](read.trim() || all.slice(0, all.indexOf(' ', upto))); C[1](false); S[1](null);
+  }
   function open() { G[1]({ seconds: 13, noise: true }); N[1]('Recording 1227'); W[1](VOICES[0].words); C[1](true); }
-  var got = G[0], tips = !got ? [['check', '5 to 15 seconds is enough'], ['check', 'A quiet room, no fan or music'], ['check', 'One person, speaking normally']]
-    : [got.noise ? ['warn', 'Some noise, so cleaning is on'] : ['check', 'Quiet room, no noise behind the voice'], ['check', got.seconds + ' s, a good length'], ['check', 'Loud enough, never distorted']];
+  var got = G[0], tips = !got ? [['check', BEST + ' is best'], ['check', 'A quiet room, no fan or music'], ['check', 'One person, speaking normally']]
+    : [got.noise ? ['warn', 'Some noise, so cleaning is on'] : ['check', 'Quiet room, no noise behind the voice'], got.seconds < 10 ? ['warn', 'Only ' + got.seconds + ' s. ' + BEST + ' gives a closer voice.'] : ['check', got.seconds + (got.cut ? ' s, up to your last whole sentence' : ' s, a good length')], ['check', 'Loud enough, never distorted']];
   return h(R.Fragment, null, h('header.head', !p.first && h(IconButton, { icon: 'back', label: 'Back to Clone', onClick: function () { p.go('clone'); } }), h('h1.t-title', got ? 'Check your new voice' : p.first ? 'Add your voice' : 'New voice')),
     h('div.new', !got ? h(ScriptBooth, { lang: L[0], onLang: L[1], seconds: S[0], onRecord: function () { S[0] == null ? S[1](0) : stop(); } })
       : h('section.panel', { style: { padding: 24, display: 'grid', gap: 18, alignContent: 'start', overflow: 'auto' } },
         h('label.lab', 'Voice name', h('input.field', { value: N[0], onChange: function (e) { N[1](e.target.value); } })),
         h('div.stage', h(Clip, { seed: 77, seconds: got.seconds, name: 'your recording', size: 'lg', height: 72 })),
-        h('label.lab', 'Words spoken in this clip', h('textarea.field', { rows: 3, value: W[0], onChange: function (e) { W[1](e.target.value); } }), h('span.t-cap', 'Filled in for you. Correct anything that was heard wrong.')),
+        h('label.lab', 'Words spoken in this clip', h('textarea.field.grows', { value: W[0], onChange: function (e) { W[1](e.target.value); } }), h('span.t-cap', 'Correct anything that differs from the clip.')),
         h(Check, { checked: C[0], onChange: C[1] }, 'Clean up background noise'),
         h(Check, { checked: OK[0], onChange: OK[1] }, 'This is my voice, or I have permission to use it'),
         h('div.row', h(Button, { variant: 'primary', size: 'lg', disabled: !OK[0] || !N[0].trim(), onClick: function () { p.add({ id: 'v' + Date.now(), name: N[0].trim(), seed: 77, seconds: got.seconds, lang: guess(W[0]), used: 'Now', noise: C[0], words: W[0], heard: W[0] }); } }, 'Save voice'), h(Button, { size: 'lg', icon: 'again', onClick: function () { G[1](null); } }, 'Record again')),
@@ -413,7 +435,7 @@ function VoicesScreen(p) {
   return h(R.Fragment, null, h('header.head', h('h1.t-title.grow', 'All voices'), h(Button, { variant: 'primary', icon: 'mic', onClick: function () { p.go('new'); } }, 'New voice')),
     h('div.scroll', h('div.grid3', p.voices.map(function (v) {
       return h(VoiceCard, { key: v.id, voice: v, onUse: function () { p.pick(v.id); }, onRename: function (n) { p.edit(v.id, { name: n }); }, onDelete: function () { p.remove(v.id); } });
-    }), h('div.drop', h('div.t-label', p.voices.length ? 'Add another voice' : 'Add your first voice'), h('div.t-cap', '5 to 15 seconds is enough'), h(Button, { icon: 'mic', onClick: function () { p.go('new'); } }, 'Record')))));
+    }), h('div.drop', h('div.t-label', p.voices.length ? 'Add another voice' : 'Add your first voice'), h('div.t-cap', BEST + ' is best'), h(Button, { icon: 'mic', onClick: function () { p.go('new'); } }, 'Record')))));
 }
 function ModelsScreen() {
   var S = useState({ zonos3: .42 }), F = useState('All'), A = useState(null), calm = useStill(), asked = useRef(false), s = S[0], now = Object.keys(s).filter(function (k) { return s[k] != null; })[0]; // a number: downloading; null: not here; no entry: downloaded

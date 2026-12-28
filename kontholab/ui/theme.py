@@ -3,6 +3,7 @@
 Every colour has the name it has there. Dark is the first theme; light uses the same names.
 """
 
+import struct
 import sys
 from dataclasses import asdict, dataclass
 from functools import lru_cache
@@ -113,8 +114,8 @@ LIGHT = Colours(
     focus_ring="#1a211d",
 )
 
-# Size in pixels and weight. The last three are for words that are spoken; LINES gives them room for
-# the signs above and below Bangla letters.
+# Size in pixels and weight. Those from "script" on are for words that are spoken; LINES gives them room
+# for the signs above and below Bangla letters. All other lines are LINE times as tall as their letters.
 TYPE = {
     "display": (40, 600),
     "title": (24, 600),
@@ -124,10 +125,21 @@ TYPE = {
     "name": (15, 600),
     "caption": (13, 400),
     "script": (30, 500),
+    "script_medium": (26, 500),
+    "script_small": (22, 500),
+    "script_least": (18, 500),
     "composer": (20, 400),
     "transcript": (17, 400),
 }
-LINES = {"script": 48, "composer": 34, "transcript": 28}
+LINES = {
+    "script": 48,
+    "script_medium": 42,
+    "script_small": 35,
+    "script_least": 29,
+    "composer": 34,
+    "transcript": 28,
+}
+LINE = 1.38
 
 _LABELS = "\n".join(
     f'QLabel[role="{role}"] {{ font-size: {size}px; font-weight: {weight}; }}' for role, (size, weight) in TYPE.items()
@@ -207,7 +219,6 @@ _ICONS = {
     'r="2"/>',
 }
 
-APPEARANCES = ("Automatic", "Dark", "Light")
 _chosen: Colours | None = None  # None: whatever the computer is set to
 
 
@@ -229,11 +240,26 @@ def set_appearance(name: str) -> None:
     apply(QApplication.instance())
 
 
+def _closer_lines(font: bytes) -> bytes:
+    """The same font file with lines of LINE times the size. Anek Bangla asks for 1.87, enough for its
+    tallest and its deepest letter at once, and only the font itself can tell Qt how tall a line is."""
+    count = struct.unpack_from(">H", font, 4)[0]
+    at = dict(struct.unpack_from(">4s4xL", font, 12 + 16 * place) for place in range(count))
+    size = struct.unpack_from(">H", font, at[b"head"] + 18)[0]
+    up, down = struct.unpack_from(">hh", font, at[b"hhea"] + 4)
+    cut = round((up - down - LINE * size) / 2)  # as much above as below, so words stay in the middle
+    up, down = up - cut, down + cut
+    closer = bytearray(font)
+    struct.pack_into(">hh", closer, at[b"hhea"] + 4, up, down)  # a Mac reads these
+    struct.pack_into(">hh2xHH", closer, at[b"OS/2"] + 68, up, down, up, -down)  # and Windows these
+    return bytes(closer)
+
+
 @lru_cache
 def families() -> list[str]:
-    """Anek Bangla draws both scripts. Without its files in the fonts folder, the system's own fonts do."""
+    """Anek Bangla draws both scripts. Without its file in the fonts folder, the system's own fonts do."""
     for file in sorted(Path(__file__).with_name("fonts").glob("*.ttf")):
-        QFontDatabase.addApplicationFont(str(file))
+        QFontDatabase.addApplicationFontFromData(_closer_lines(file.read_bytes()))
     system = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont).family()
     if sys.platform == "darwin":
         system = ".AppleSystemUIFont"
@@ -246,6 +272,8 @@ def font(role: str) -> QFont:
     made = QFont(families())
     made.setPixelSize(size)
     made.setWeight(QFont.Weight(weight))
+    if role == "caption":
+        made.setFeature(QFont.Tag("tnum"), 1)  # figures of one width: a time that counts does not shake
     return made
 
 

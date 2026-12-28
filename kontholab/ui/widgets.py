@@ -33,12 +33,18 @@ from . import theme
 # ----- words -----
 
 
+def _dress(widget: QLabel, role: str, tone: str = "") -> None:
+    """The style sheet in theme.py knows both. The font is set too: it has figures a sheet cannot ask for."""
+    widget.setProperty("role", role)
+    widget.setProperty("tone", tone)
+    widget.setFont(theme.font(role))
+    widget.setTextFormat(Qt.TextFormat.PlainText)
+
+
 def label(text: str = "", role: str = "body", tone: str = "", wrap: bool = False) -> QLabel:
     """`role` is a size from theme.TYPE; `tone` is "", "muted", "good", "warn" or "bad"."""
     widget = QLabel(text)
-    widget.setProperty("role", role)
-    widget.setProperty("tone", tone)
-    widget.setTextFormat(Qt.TextFormat.PlainText)
+    _dress(widget, role, tone)
     if wrap:
         widget.setWordWrap(True)
         as_wide_as_there_is_room = QSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -54,29 +60,23 @@ def set_tone(widget: QLabel, tone: str) -> None:
         widget.style().polish(widget)
 
 
-class IfRoom(QLabel):
-    """Words that give way when others need the place: they are shown whole or not at all."""
-
-    def __init__(self, role: str = "caption"):
-        super().__init__()
-        self.setProperty("role", role)
-        self.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-
-    def paintEvent(self, event):
-        if self.fontMetrics().horizontalAdvance(self.text()) <= self.width():
-            super().paintEvent(event)
-
-
 class OneLine(QLabel):
-    """Words that end in … when there is no room for them; the rest is in the tooltip."""
+    """Words that end in … when there is no room for them; the rest is in the tooltip.
 
-    def __init__(self, text: str = "", role: str = "body", tone: str = ""):
-        super().__init__(text)
-        self.setProperty("role", role)
-        self.setProperty("tone", tone)
-        self.setTextFormat(Qt.TextFormat.PlainText)
+    `own` says that they are the user's. Those get room around their line: some Bangla letters, as in
+    অদ্ভুত, reach out of it, and would be cut off."""
+
+    def __init__(self, text: str = "", role: str = "body", tone: str = "", own: bool = False):
+        super().__init__()
+        _dress(self, role, tone)
+        if own:
+            self.setContentsMargins(0, 1, 0, theme.TYPE[role][0] // 4 + 1)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self._shortened = False
+        self.setText(text)
+
+    def setText(self, text: str) -> None:
+        super().setText(" ".join(text.split()))  # a text of several lines too is one line here
 
     def minimumSizeHint(self) -> QSize:
         return QSize(40, super().minimumSizeHint().height())
@@ -84,10 +84,11 @@ class OneLine(QLabel):
     def paintEvent(self, event):
         painter, place = QPainter(self), self.contentsRect()
         painter.setPen(self.palette().color(self.foregroundRole()))
-        text = " ".join(self.text().split())
-        shown = self.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, place.width())
+        shown = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, place.width())
         painter.drawText(place, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, shown)
-        self.setToolTip(text if shown != text else "")
+        before, self._shortened = self._shortened, shown != self.text()
+        if before or self._shortened:  # a tooltip that was given to it stays while all words are shown
+            self.setToolTip(self.text() if self._shortened else "")
 
 
 def clock(seconds: float) -> str:
@@ -299,7 +300,8 @@ class Ringed:
 
 
 class Button(Ringed, QAbstractButton):
-    """`kind` is "" (quiet), "primary", "link", "danger" or "option"; `hint` is its key, in smaller letters."""
+    """`kind` is "" (quiet), "primary", "link", "danger" or "option". `hint` is its key, in smaller letters;
+    a button that may shrink leaves it out when there is no room for it."""
 
     RADIUS = 10
 
@@ -331,7 +333,8 @@ class Button(Ringed, QAbstractButton):
     def sizeHint(self) -> QSize:
         return QSize(round(sum(self._widths())) + 2 * self._side + 1, self._height)
 
-    minimumSizeHint = sizeHint
+    def minimumSizeHint(self) -> QSize:
+        return QSize(round(sum(self._widths()[:2])) + 2 * self._side + 1, self._height)
 
     def _look(self, c: theme.Colours) -> tuple[str | None, str]:
         """What to fill it with, and the colour of its words."""
@@ -353,6 +356,8 @@ class Button(Ringed, QAbstractButton):
         if ground:
             theme.fill(painter, box, 7 if self.kind == "option" else self.RADIUS, ground)
         icon, words, key = self._widths()
+        if self.width() < self.sizeHint().width():
+            key = 0
         x = (self.width() - icon - words - key) / 2
         if icon:
             theme.draw_icon(painter, self.icon_name, QRectF(x, (self.height() - 20) / 2, 20, 20), ink)
@@ -632,8 +637,6 @@ class TextBox(QTextEdit):
         super().__init__()
         self._most = most
         self._heights: tuple[int, int] | None = None
-        self._line = QTextBlockFormat()
-        self._line.setLineHeight(theme.LINES[role], QTextBlockFormat.LineHeightTypes.FixedHeight.value)
         self.setObjectName("bare" if bare else "field")
         self.setAccessibleName(name)
         self.setPlaceholderText(hint)
@@ -641,18 +644,33 @@ class TextBox(QTextEdit):
         self.setTabChangesFocus(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.document().setDocumentMargin(0)
-        self.setFont(theme.font(role))
-        self.setStyleSheet(f"font-size: {theme.TYPE[role][0]}px;")
-        self._set_lines()
+        self.set_type(role)
         self.textChanged.connect(self._cut)
 
+    def set_type(self, role: str) -> None:
+        self.role, font = role, theme.font(role)
+        self._line = QTextBlockFormat()
+        self._line.setLineHeight(theme.LINES[role], QTextBlockFormat.LineHeightTypes.FixedHeight.value)
+        self.setFont(font)
+        self.setStyleSheet(f"font-size: {theme.TYPE[role][0]}px;")
+        # Qt stands the letters on 4/5 of a fixed line. All of them go up by this much, to just above the
+        # middle of their lines, or the last line would lose what hangs below it.
+        metrics = QFontMetricsF(font)
+        self._up = 0.8 * theme.LINES[role] - (theme.LINES[role] + metrics.ascent() - metrics.descent()) / 2 + 1
+        self._set_lines()
+
     def _set_lines(self) -> None:
-        """Give every paragraph the line height. That is not a change the user made, so it cannot be undone."""
+        """Give every paragraph its line height. That is not a change the user made, so it cannot be undone."""
         self.blockSignals(True)
         self.document().setUndoRedoEnabled(False)
         everything = QTextCursor(self.document())
         everything.select(QTextCursor.SelectionType.Document)
         everything.mergeBlockFormat(self._line)
+        page = self.document().rootFrame()
+        place = page.frameFormat()
+        place.setTopMargin(-self._up)
+        place.setBottomMargin(self._up)
+        page.setFrameFormat(place)
         self.document().setUndoRedoEnabled(True)
         self.blockSignals(False)
 

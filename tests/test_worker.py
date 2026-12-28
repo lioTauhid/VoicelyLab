@@ -98,10 +98,17 @@ def test_only_a_model_that_is_told_the_words_gets_a_shorter_clip(tmp_path, monke
 
     recording = tmp_path / "voice.wav"
     sf.write(recording, np.zeros(3 * 24_000), 24_000)
-    monkeypatch.setattr(listen, "only_its_words", lambda samples, rate, words: samples[:rate])
+    asked = []
+
+    def only_its_words(samples, rate, words, most):
+        asked.append(most)
+        return samples[:rate], words
+
+    monkeypatch.setattr(listen, "only_its_words", only_its_words)
     engine = Engine()
     worker._set_voice(engine, catalog.model(model), str(recording), "its words")
     assert engine.seconds == seconds and sf.info(recording).duration == 3
+    assert asked == ([catalog.model(model).clip_seconds] if catalog.model(model).needs_transcript else [])
 
 
 def test_a_finished_result_is_as_loud_as_promised(ask, tmp_path):

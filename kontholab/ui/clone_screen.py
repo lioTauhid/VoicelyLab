@@ -2,9 +2,9 @@
 
 import sys
 
-from PySide6.QtCore import QEasingCurve, QVariantAnimation, Signal
+from PySide6.QtCore import QCoreApplication, QEasingCurve, QEvent, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QSizePolicy, QWidget
+from PySide6.QtWidgets import QGridLayout, QSizePolicy, QWidget
 
 from .. import catalog, results
 from ..text import guess_language
@@ -15,13 +15,57 @@ from .options import SPEEDS, Options
 from .samples import SampleCard, SampleRow, SamplesView
 from .settings_screen import FinishCheck, WordsCheck
 from .voice_stage import VoiceStage
-from .widgets import Button, IfRoom, Select, TextBox, column, label, panel, row
+from .widgets import Button, Select, TextBox, column, label, panel, row, strip
 
 SAMPLES = {
     "bn": "এই কথাগুলো আমি বলিনি, আমার কণ্ঠ থেকে কম্পিউটার তৈরি করেছে। শুনে কি আমার মতোই লাগছে?",
     "en": "I never said these words. A computer made them from a few seconds of my voice. Does it sound like me?",
 }
 MAX_TEXT = 5000
+
+
+class Foot(QWidget):
+    """Two rows below the text: a note, then the tools with the main button at the right end.
+
+    Where that row is too narrow for both, the tools and the note change places."""
+
+    GAP = 12
+
+    def __init__(self, note: QWidget, tools: QWidget, *buttons: Button):
+        super().__init__()
+        self._note, self._tools, self._buttons = note, tools, buttons
+        self._narrow: bool | None = None
+        self._grid = QGridLayout(self)
+        self._grid.setContentsMargins(0, 0, 0, 0)
+        self._grid.setHorizontalSpacing(self.GAP)
+        self._grid.setVerticalSpacing(8)
+        self._grid.setColumnStretch(0, 1)
+        self._arrange()
+        for button in buttons:  # only one of them is shown at a time; the Tab key comes to it last
+            self._grid.addWidget(button, 1, 1)
+
+    def _arrange(self) -> None:
+        button = max(button.minimumSizeHint().width() for button in self._buttons)
+        narrow = self.width() < self._tools.sizeHint().width() + self.GAP + button
+        if narrow != self._narrow:
+            self._narrow = narrow
+            above, beside = (self._tools, self._note) if narrow else (self._note, self._tools)
+            for part in (above, beside):
+                self._grid.removeWidget(part)
+            self._grid.addWidget(above, 0, 0, 1, 2)
+            self._grid.addWidget(beside, 1, 0)
+
+    def minimumSizeHint(self) -> QSize:
+        """As narrow as it can get, however it is arranged now: else the window could not be made smaller."""
+        return QSize(self._tools.sizeHint().width(), super().minimumSizeHint().height())
+
+    def resizeEvent(self, event):
+        self._arrange()
+
+    def event(self, event):
+        if event.type() == QEvent.Type.LayoutRequest:  # the words on a button or in a menu have changed
+            self._arrange()
+        return super().event(event)
 
 
 class CloneScreen(QWidget):
@@ -37,11 +81,12 @@ class CloneScreen(QWidget):
         self.stage = VoiceStage(library)
         self.stage.new.connect(self.new_voice)
         self.stage.toggle.clicked.connect(lambda: self._refresh())
-        self.samples = SamplesView(library)
+        self.samples = SamplesView()
         content = QWidget()
         page = column(content, (24, 20, 24, 24), 16)
+        self._writing = self._build_text()
         page.addWidget(self.stage)
-        page.addWidget(self._build_text())
+        page.addWidget(self._writing)
         page.addWidget(self.samples)
         page.addStretch(1)
         self._area = widgets.scroll(content)
@@ -66,7 +111,7 @@ class CloneScreen(QWidget):
         self.text = TextBox(
             "Text to speak", "composer", "Type or paste what the voice should say", bare=True, most=MAX_TEXT
         )
-        self.text.grow(112, 34 * 6)
+        self.text.grow(34 * 3, 34 * 6)
         self.text.textChanged.connect(self._text_changed)
         self.language = Select("Language")
         self.language.addItem("", "")
@@ -83,11 +128,21 @@ class CloneScreen(QWidget):
             "An empty line makes a pause too."
         )
         pause.clicked.connect(self.add_pause)
-        self._count = IfRoom()
+        key = "⌘ Return" if sys.platform == "darwin" else "Ctrl+Enter"
+        self.generate = Button("Generate", "primary", hint=key)
+        self.generate.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.generate.clicked.connect(self._generate)
+        for keys in ("Ctrl+Return", "Ctrl+Enter"):  # the large key, and the one beside the numbers
+            QShortcut(QKeySequence(keys), self, activated=self.generate.click)
+        self.stop = Button("Stop", icon="stop")
+        self.stop.clicked.connect(self._stop)
+        self.stop.hide()
+        self.hint = label(role="caption", wrap=True)
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         frame = panel()
         layout = column(frame, (20, 16, 20, 14), 10)
         layout.addWidget(self.text)
-        layout.addLayout(row(self.language, self.speed, pause, (self._count, 1)))
+        layout.addWidget(Foot(self.hint, strip(self.language, self.speed, pause, 1), self.generate, self.stop))
         return frame
 
     def _build_side(self, models: Models) -> QWidget:
@@ -96,20 +151,9 @@ class CloneScreen(QWidget):
         self.models = ModelsPanel(models)
         self.finish = FinishCheck(self._options, "Studio finish")
         self.check = WordsCheck(self._options, self._library, "Speak unclear parts again")
-        key = "⌘ Return" if sys.platform == "darwin" else "Ctrl+Enter"
-        self.generate = Button("Generate", "primary", hint=key, large=True)
-        self.generate.clicked.connect(self._generate)
-        for keys in ("Ctrl+Return", "Ctrl+Enter"):  # the large key, and the one beside the numbers
-            QShortcut(QKeySequence(keys), self, activated=self.generate.click)
-        self.stop = Button("Stop", icon="stop", large=True)
-        self.stop.clicked.connect(self._stop)
-        self.stop.hide()
-        for wide in (self.generate, self.stop):
-            wide.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.hint = label(role="caption", wrap=True)
         foot = column(margins=(16, 12, 16, 16), gap=8)
-        for part in (self.finish, self.check, self.generate, self.stop, self.hint):
-            foot.addWidget(part)
+        foot.addWidget(self.finish)
+        foot.addWidget(self.check)
         layout = column(side, (1, 0, 0, 0))
         layout.addWidget(widgets.scroll(self.models, "onsurface"), 1)
         layout.addWidget(widgets.line())
@@ -135,8 +179,6 @@ class CloneScreen(QWidget):
     def _text_changed(self) -> None:
         text = self.text.toPlainText()
         self.language.setItemText(0, f"Detected: {catalog.LANGUAGES[guess_language(text)]}")
-        count = len(text.strip())
-        self._count.setText(f"{count} character{'s' * (count != 1)}")
         self.models.set_language(self.language_code)
         self._refresh()
 
@@ -170,8 +212,9 @@ class CloneScreen(QWidget):
         models, note = self.plan()
         self.generate.setEnabled(bool(models) and not self.runner.busy)
         self.generate.setText(f"Generate {len(models)} samples" if len(models) > 1 else "Generate")
-        self.hint.setText("" if self.runner.busy else note)
-        self.hint.setVisible(bool(self.hint.text()))
+        count = len(self.text.toPlainText().strip())
+        length = f"{count} character{'s' * (count != 1)}"
+        self.hint.setText(length if self.runner.busy or not note else note)
 
     # ----- generating -----
 
@@ -230,16 +273,16 @@ class CloneScreen(QWidget):
         self._refresh()
 
     def show_newest(self) -> None:
-        """Bring the samples into view; they start below the text."""
-        bar = self._area.verticalScrollBar()
-        before = bar.value()
-
-        def move(share: float) -> None:  # measured at every step: the new card is still finding its place
-            bar.setValue(round(before + (self.samples.y() - 16 - before) * share))
-
-        motion = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=1 if theme.calm() else 280)
+        """Bring the new samples into view, with room for them to grow. The page moves no more than that takes,
+        so the voice stays there to compare with, and never past the text, where Stop is."""
+        card, bar = self.samples.cards[0], self._area.verticalScrollBar()
+        card.show()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)  # it takes its place now, not later
+        end = self.samples.y() + card.y() + card.height_when_done() + 16
+        goal = min(self._writing.y() - 16, max(bar.value(), end - self._area.viewport().height()))
+        motion = QVariantAnimation(self, startValue=bar.value(), endValue=goal, duration=1 if theme.calm() else 280)
         motion.setEasingCurve(QEasingCurve.Type.OutCubic)
-        motion.valueChanged.connect(move)
+        motion.valueChanged.connect(lambda place: bar.setValue(place))
         motion.start(QVariantAnimation.DeletionPolicy.DeleteWhenStopped)
 
     def _on_done(self, job: processes.Job, figures: dict) -> None:

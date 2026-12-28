@@ -10,8 +10,12 @@ import soundfile as sf
 import soxr
 
 RATE = 24_000  # every model here works at 24 kHz
-MAX_REFERENCE = 15.0  # seconds; more slows the models down without improving the match
+MAX_REFERENCE = 30.0  # seconds; with more no clone came closer, and some left out words
+ENOUGH = 15.0  # seconds; no clip is made shorter than this only to end it with a whole sentence
 GOOD_REFERENCE = 5.0
+BEST_REFERENCE = "15 to 30 seconds"
+FRAME = 0.02  # seconds, the length of a piece whose loudness is measured
+MARGIN = 8  # frames of quiet kept around the speech
 
 
 class AudioError(Exception):
@@ -58,7 +62,7 @@ def write_wav(path: str | Path, samples: np.ndarray, rate: int) -> None:
     sf.write(str(path), np.clip(samples, -1.0, 1.0), rate, subtype="PCM_16")
 
 
-def frame_levels(samples: np.ndarray, rate: int, step: float = 0.02) -> np.ndarray:
+def frame_levels(samples: np.ndarray, rate: int, step: float = FRAME) -> np.ndarray:
     """Loudness of each 20 ms frame in dBFS."""
     size = max(1, int(rate * step))
     count = len(samples) // size
@@ -66,6 +70,30 @@ def frame_levels(samples: np.ndarray, rate: int, step: float = 0.02) -> np.ndarr
         return np.array([-120.0])
     frames = samples[: count * size].reshape(count, size)
     return 20 * np.log10(np.sqrt((frames**2).mean(axis=1)) + 1e-6)
+
+
+def _stretches(frames: np.ndarray) -> list[tuple[int, int]]:
+    """Every row of frames that are true: its first one, and the one after its last."""
+    edges = np.flatnonzero(np.diff(np.concatenate([[False], frames, [False]]).astype(int)))
+    return list(zip(edges[::2].tolist(), edges[1::2].tolist()))
+
+
+def pauses(samples: np.ndarray, rate: int, noisy: bool = False) -> list[tuple[int, int]]:
+    """The quiet stretches of a clip, in frames.
+
+    With noise behind the voice no moment is really quiet. `noisy` also takes for a pause what is hardly
+    louder than the quietest moments, and so finds some that are none."""
+    levels = frame_levels(samples, rate)
+    lowest, loudest = np.percentile(levels, (5, 95))
+    return _stretches(levels < (max(loudest - 25, min(lowest + 6, loudest - 12)) if noisy else loudest - 25))
+
+
+def faded(samples: np.ndarray, rate: int) -> np.ndarray:
+    """A copy without a click at either end."""
+    samples, fade = samples.astype(np.float32), int(rate * 0.01)
+    samples[:fade] *= np.linspace(0, 1, fade, dtype=np.float32)
+    samples[-fade:] *= np.linspace(1, 0, fade, dtype=np.float32)
+    return samples
 
 
 def _evened(samples: np.ndarray, rate: int) -> np.ndarray:
@@ -80,6 +108,36 @@ def _evened(samples: np.ndarray, rate: int) -> np.ndarray:
     return samples * min(0.1 / loudness, 0.95 / peak)
 
 
+def _speech(heard: np.ndarray) -> tuple[int, int]:
+    """From the first to the last word, in frames. The click on the button that ends a recording is no word."""
+    parts: list[list[int]] = []
+    for first, last in _stretches(heard):
+        if parts and first - parts[-1][1] < 0.3 / FRAME:
+            parts[-1][1] = last
+        else:
+            parts.append([first, last])
+    words = [part for part in parts if part[1] - part[0] > 0.2 / FRAME] or parts
+    return words[0][0], words[-1][1]
+
+
+def _last_sentence(samples: np.ndarray) -> int:
+    """The frame in which to end a clip that is too long or that breaks off: after its last whole sentence.
+
+    What is said is not known here, so it goes by the pauses. Most are longer after a sentence than after a comma."""
+    count, limit = len(samples) // int(RATE * FRAME), int(MAX_REFERENCE / FRAME)
+    ends = [(last - first, first + MARGIN) for first, last in pauses(samples, RATE, noisy=True)]
+    ends = [(length, end) for length, end in ends if length > MARGIN and ENOUGH / FRAME <= end <= min(count, limit)]
+    if ends:
+        long = 0.7 * min(max(ends)[0], 0.6 / FRAME)
+        return max(end for length, end in ends if length >= long)
+    if count <= limit:
+        return count
+    # Nobody paused in all that time. The quietest moment of the last three seconds is at least not inside a word.
+    begin = limit - int(3 / FRAME)
+    levels = frame_levels(samples[begin * int(RATE * FRAME) :], RATE)[: limit - begin]
+    return begin + int(np.convolve(levels, np.ones(7) / 7, mode="same").argmin())
+
+
 @dataclass
 class Reference:
     """A cleaned voice sample and what the user should know about it."""
@@ -92,8 +150,10 @@ class Reference:
     quiet: bool = False
 
 
-def prepare_reference(samples: np.ndarray, rate: int) -> Reference:
-    """Trim silence, keep the first usable seconds, even out the level, and check quality."""
+def prepare_reference(samples: np.ndarray, rate: int, finished: bool = False) -> Reference:
+    """Trim silence, keep the first whole sentences, even out the level, and check quality.
+
+    Speech that goes on to the very end breaks off inside a sentence, unless it is known to be `finished`."""
     samples = np.nan_to_num(np.asarray(samples, dtype=np.float32))
     if len(samples) == 0 or np.abs(samples).max() < 1e-4:
         raise AudioError(
@@ -103,41 +163,31 @@ def prepare_reference(samples: np.ndarray, rate: int) -> Reference:
     clipped = float((np.abs(samples) >= 0.995).mean()) > 0.001
     samples = resample(samples - samples.mean(), rate, RATE)
 
-    step = int(RATE * 0.02)
+    step = int(RATE * FRAME)
     levels = frame_levels(samples, RATE)
     loud = np.percentile(levels, 95)
-    speech = np.flatnonzero(levels > loud - 32)
-    margin = 8  # frames, 0.16 s
-    first = max(0, speech[0] - margin)
-    last = min(len(levels), speech[-1] + 1 + margin)
-    samples, levels = samples[first * step : last * step], levels[first:last]
-
-    shortened = len(samples) > MAX_REFERENCE * RATE
-    if shortened:  # cut in the quietest moment of the last three seconds, not mid-word
-        end = int(MAX_REFERENCE / 0.02)
-        begin = end - int(3 / 0.02)
-        smooth = np.convolve(levels[begin:end], np.ones(7) / 7, mode="same")
-        cut = begin + int(smooth.argmin())
-        samples, levels = samples[: cut * step], levels[:cut]
+    first, last = _speech(levels > loud - 32)
+    samples = samples[max(0, first - MARGIN) * step : min(len(levels), last + MARGIN) * step]
+    end = len(samples)
+    if end > MAX_REFERENCE * RATE or (last > len(levels) - 0.1 / FRAME and not finished):
+        end = _last_sentence(samples) * step
+    shortened = end < len(samples)
+    samples = samples[:end]
 
     seconds = len(samples) / RATE
     if seconds < 1.0:
-        raise AudioError("There is less than one second of speech here. Record 5 to 15 seconds.")
+        raise AudioError(f"There is less than one second of speech here. Record {BEST_REFERENCE}.")
 
     warnings = []
     if seconds < GOOD_REFERENCE:
-        warnings.append(f"Only {seconds:.1f} s of speech. 5 to 15 seconds gives a closer match.")
+        warnings.append(f"Only {seconds:.1f} s of speech. {BEST_REFERENCE} gives a closer match.")
     if clipped:
         warnings.append("The recording is distorted because it is too loud. Move back from the microphone.")
     quiet = loud < -45
     if quiet:
         warnings.append("The recording is very quiet. Move closer to the microphone.")
 
-    samples = _evened(samples, RATE)
-    fade = int(RATE * 0.01)
-    samples[:fade] *= np.linspace(0, 1, fade, dtype=np.float32)
-    samples[-fade:] *= np.linspace(1, 0, fade, dtype=np.float32)
-    return Reference(samples.astype(np.float32), seconds, warnings, shortened, clipped, bool(quiet))
+    return Reference(faded(_evened(samples, RATE), RATE), seconds, warnings, shortened, clipped, bool(quiet))
 
 
 def trimmed(samples: np.ndarray, rate: int) -> np.ndarray:

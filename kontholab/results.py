@@ -31,7 +31,7 @@ class Run:
     voice: str
     results: list[Result] = field(default_factory=list)
     speed: float = 1.0
-    voice_id: str = ""  # the saved voice, to hear the original next to the samples
+    voice_id: str = ""  # the saved voice it was made with
     models: list[str] = field(default_factory=list)  # all that were asked: the first one makes Sample 1
 
     @property

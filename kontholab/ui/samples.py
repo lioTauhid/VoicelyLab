@@ -11,7 +11,6 @@ from PySide6.QtWidgets import QBoxLayout, QFileDialog, QFrame, QMessageBox, QWid
 
 from .. import audio, catalog, results
 from . import theme, widgets
-from .library import Library
 from .processes import Job
 from .widgets import (
     Badge,
@@ -99,6 +98,12 @@ class SampleRow(QWidget):
     def _arrange(self) -> None:
         under = self._narrow and self.result is not None
         self._top.setDirection(QBoxLayout.Direction.TopToBottom if under else QBoxLayout.Direction.LeftToRight)
+
+    def growth(self) -> int:
+        """How much taller a waiting row gets once its sound is there."""
+        sound = self._sound.sizeHint().height() - self._bar.sizeHint().height()
+        scores = self._top.spacing() + self.status.sizeHint().height() if self._narrow else 0
+        return sound + scores
 
     def _show_message(self, text: str) -> None:
         """Something went wrong with a finished sample, which stays as it is."""
@@ -242,25 +247,20 @@ class SampleCard(QFrame):
 
     removed = Signal(object)
 
-    def __init__(self, run: results.Run, models: list[catalog.Model], library: Library):
+    def __init__(self, run: results.Run, models: list[catalog.Model]):
         super().__init__()
         self.setObjectName("panel")
         self.run = run
-        self._library = library
         self._busy = False
         self.rows = {model.id: SampleRow(run, model) for model in models}
 
         when = time.strftime("%d %b, %H:%M", time.localtime(run.created)).lstrip("0")
         speed = f" · {run.speed:g}× speed" if run.speed != 1 else ""
         self._facts = f"{run.voice} · {when}{speed}"
-        self.facts = OneLine(self._facts, "caption")
+        self.facts = OneLine(self._facts, "caption", own=True)
         words = column()
-        words.addWidget(OneLine(run.text))
+        words.addWidget(OneLine(run.text, own=True))
         words.addWidget(self.facts)
-        self._original = Sound(self)
-        self.original = Button("Play original", icon="play")
-        self.original.clicked.connect(self._play_original)
-        self._original.moved.connect(self._show_original)
         self.delete = IconButton("trash", "Delete these samples")
         self.delete.clicked.connect(self._ask_first)
         self.toggle = IconButton("down", "Show these samples")
@@ -269,7 +269,6 @@ class SampleCard(QFrame):
         self._head = QWidget()
         first_line = row(gap=8)
         first_line.addLayout(words, 1)
-        first_line.addWidget(self.original)
         first_line.addLayout(row(self.delete, self.toggle, gap=4))
         self._head.setLayout(first_line)
         self.ask = Confirm()
@@ -282,13 +281,11 @@ class SampleCard(QFrame):
             body.addWidget(widgets.line())
             body.addWidget(sample)
         layout = column(self, (1, 1, 1, 1))
-        top = column(margins=(15, 11, 7, 11))
+        top = column(margins=(15, 9, 7, 9))
         top.addWidget(self._head)
         top.addWidget(self.ask)
         layout.addLayout(top)
         layout.addWidget(self._body)
-        library.listed.connect(self._find_original)
-        self._find_original()
         self.set_earlier(False)
 
     def set_earlier(self, earlier: bool) -> None:
@@ -303,7 +300,6 @@ class SampleCard(QFrame):
         for sample in self.rows.values():
             sample.load(wanted)
         self._show_facts()
-        self._find_original()
 
     def _show_facts(self) -> None:
         count = len(self.run.results)
@@ -331,24 +327,9 @@ class SampleCard(QFrame):
         for sample in self.rows.values():
             sample.set_narrow(self.width() < NARROW)
 
-    def hideEvent(self, event):
-        self._original.stop()
-
-    # ----- the voice it was made from -----
-
-    def _find_original(self) -> None:
-        voice = self._library.source_of(self.run)
-        self.original.setVisible(voice is not None and self.toggle.isChecked())
-
-    def _play_original(self) -> None:
-        voice = self._library.source_of(self.run)
-        if self._original.samples is None and voice is not None:
-            self._original.load(voice.original)
-        self._original.toggle()
-
-    def _show_original(self, position: float | None) -> None:
-        self.original.setText("Play original" if position is None else "Stop original")
-        self.original.set_icon("play" if position is None else "stop")
+    def height_when_done(self) -> int:
+        """How tall the card gets once all its samples are there."""
+        return self.height() + sum(sample.growth() for sample in self.rows.values())
 
     # ----- deleting it -----
 
@@ -370,12 +351,11 @@ class SampleCard(QFrame):
 class SamplesView(QWidget):
     """The newest card open, the earlier ones folded."""
 
-    def __init__(self, library: Library):
+    def __init__(self):
         super().__init__()
-        self._library = library
         self.cards: list[SampleCard] = []  # the newest first
         self._layout = column(self, gap=10)
-        self._layout.addWidget(label("Samples", "heading"))
+        self._layout.addWidget(label("Generated samples", "heading"))
         self._empty = DropBox(4)
         self._empty.add(
             label("Your samples appear here", "label"),
@@ -396,7 +376,7 @@ class SamplesView(QWidget):
 
     def add(self, run: results.Run, models: list[catalog.Model]) -> SampleCard:
         """Put a new card on top."""
-        card = SampleCard(run, models, self._library)
+        card = SampleCard(run, models)
         card.removed.connect(self.remove)
         self.cards.insert(0, card)
         self._layout.insertWidget(2, card)

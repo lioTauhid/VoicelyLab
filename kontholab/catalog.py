@@ -53,6 +53,7 @@ class Model:
     needs_transcript: bool
     packages: tuple[str, ...]
     chunk_chars: int  # longest piece of text given to the model at once
+    clip_seconds: float = 30.0  # more of the voice sample than this only makes the model slower
 
     @property
     def files(self) -> list[RemoteFile]:
@@ -79,6 +80,7 @@ MODELS = (
         needs_transcript=True,
         packages=("omnivoice",),
         chunk_chars=180,
+        clip_seconds=20.0,
     ),
     Model(
         id="chatterbox-bn",

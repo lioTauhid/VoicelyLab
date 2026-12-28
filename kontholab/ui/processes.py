@@ -154,7 +154,7 @@ class Runner(QObject):
             self._ended(-1, None)
 
 
-def listen(parent: QObject, task: str, *files: Path, then: Callable[[object], None]) -> None:
+def listen(parent: QObject, task: str, *files: Path | str, then: Callable[[object], None]) -> None:
     """Run one of the kontholab.listen tools; `then` gets its answer, or None if it failed."""
     process = _start(parent, "kontholab.listen", task, *map(str, files), log=f"listen-{task}")
 
