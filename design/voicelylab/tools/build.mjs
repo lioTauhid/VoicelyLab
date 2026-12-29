@@ -82,7 +82,7 @@ ModelRow:['Cloning',430,'vl-col',live('true',`e(React.Fragment, null, e(V.ModelR
 `One model in the Clone screen’s side panel: tick it, or download it first.
 
 - Above the list, say what ticking does: “Each ticked model makes one sample.”
-- Show only models that speak the chosen language. Fold the rest into one line: “4 more do not speak Bangla”.
+- Show only models that speak the chosen language. Fold the rest into one line: “5 more do not speak Bangla”.
 - One short fact says what the model is best at. “Not for commercial use” appears only where it is true.
 - Languages, licence and size live on the Models screen.`],
 SampleRow:['Cloning',372,'vl-col',many(`e('div', { className: 'panel lines samples' }, e(V.SampleRow, { n: 1, model: S.models[0], best: true }), e(V.SampleRow, { n: 2, model: S.models[1], progress: .6 }), e(V.SampleRow, { n: 3, model: S.models[2], failed: 'This computer ran out of memory. Close other apps, then try again.' }), e(V.SampleRow, { n: 4, model: S.models[3], stopped: true }))`),
@@ -103,15 +103,15 @@ SampleCard:['Cloning',510,'vl-col',live('false',`e(React.Fragment, null, e(V.Sam
 
 You provide: \`run\` ({text, voice, models, when, at, stopped}), \`onDelete\`, and \`open\` with \`onToggle\` for a card that folds.`],
 ScriptBooth:['Cloning',560,'vl-col',`function Demo() { var s = React.useState(null), l = React.useState('Bangla');
-  React.useEffect(function () { if (s[0] == null) return; if (s[0] >= 45) { s[1](null); return; } var t = setTimeout(function () { s[1](s[0] + .1); }, 100); return function () { clearTimeout(t); }; }, [s[0]]);
+  React.useEffect(function () { if (s[0] == null) return; if (s[0] >= 30) { s[1](null); return; } var t = setTimeout(function () { s[1](s[0] + .1); }, 100); return function () { clearTimeout(t); }; }, [s[0]]);
   return e('div', { style: { display: 'grid', height: 520 } }, e(V.ScriptBooth, { lang: l[0], onLang: l[1], seconds: s[0], onRecord: function () { s[1](s[0] == null ? 0 : null); } })); }
 ReactDOM.createRoot(document.getElementById('root')).render(e(Demo));`,
-`Recording a voice. The words to read take about 25 seconds. They turn green as they are read, while the microphone level draws beneath.
+`Recording a voice. The words to read take about 15 seconds. They turn green as they are read, while the microphone level draws beneath.
 
 - All of the text is in sight. It is set in \`script\`, and in 26, 22 or 18px where the room is small, always with lines 1.6 times as tall.
 - The green follows the reader: it stands still in a pause, and every pause puts it right at the nearest comma or full stop.
 - Red appears only here and on Record: red means the microphone.
-- 15 to 30 seconds is best. Before that, say to keep going. After 15, say it is enough and let the reader finish. After 30, say that no more is needed.
+- 15 to 20 seconds is best. Before 10, say to keep going. After 10, say it is enough and let the reader finish. After 20, say that no more is needed.
 - A recording always ends with a whole sentence. The next screen says so when a part was left out: “19 s, up to your last whole sentence”.
 - Press Record in this preview to see it run. The level is simulated.`],
 Sidebar:['Navigation',640,'',live(`['clone','v1']`,`e('div', { style: { width: 232, height: 640, display: 'grid' } }, e(V.Sidebar, { screen: s[0][0], voice: s[0][1], voices: S.voices, go: function (x) { s[1]([x, s[0][1]]); }, pick: function (x) { s[1](['clone', x]); } }))`),

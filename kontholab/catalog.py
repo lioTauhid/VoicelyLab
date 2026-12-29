@@ -1,14 +1,17 @@
 """The models this app can run, and the files each one needs.
 
 Repositories, revisions, sizes and checksums are pinned in model_files.json, so every
-computer gets exactly the files this app was tested with.
+computer gets exactly the files this app was tested with. A package without a repository
+is not offered for download anywhere yet.
 """
 
 import json
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import downloads, paths
 from .downloads import RemoteFile
 
 LANGUAGES = {
@@ -53,17 +56,20 @@ class Model:
     needs_transcript: bool
     packages: tuple[str, ...]
     chunk_chars: int  # longest piece of text given to the model at once
-    clip_seconds: float = 30.0  # more of the voice sample than this only makes the model slower
 
     @property
     def files(self) -> list[RemoteFile]:
         return [f for package in self.packages for f in files_of(package)]
 
+    @property
+    def downloadable(self) -> bool:
+        return all(file.repo for file in self.files)
+
     def speaks(self, language: str) -> bool:
         return self.languages is None or language in self.languages
 
 
-# The program that runs VoxCPM2, S2 Pro and ZONOS3 (see engines/llama.py), one build per system.
+# The program that runs VoxCPM2, S2 Pro, Qwen3-TTS and ZONOS3 (see engines/llama.py), one build per system.
 LLAMA = {"darwin": "llama-mac", "win32": "llama-windows"}.get(sys.platform, "llama-linux")
 
 MODELS = (
@@ -80,7 +86,6 @@ MODELS = (
         needs_transcript=True,
         packages=("omnivoice",),
         chunk_chars=180,
-        clip_seconds=20.0,
     ),
     Model(
         id="chatterbox-bn",
@@ -139,6 +144,34 @@ MODELS = (
         chunk_chars=200,
     ),
     Model(
+        id="qwen3-tts",
+        name="Qwen3-TTS",
+        maker="Alibaba Qwen",
+        short="Clear English, faster than OmniVoice",
+        summary="Clear words in English, in about half of OmniVoice's time. The voice is a little less close.",
+        languages=("en", "zh", "es", "fr", "de", "pt", "ru", "ja", "ko"),
+        language_note="English, Chinese and 8 more",
+        licence="Apache 2.0",
+        commercial=True,
+        needs_transcript=True,
+        packages=(LLAMA, "qwen3-tts"),
+        chunk_chars=200,
+    ),
+    Model(
+        id="qwen3-tts-bn",
+        name="Qwen3-TTS Bangla",
+        maker="Kulfi, on Alibaba Qwen's Qwen3-TTS",
+        short="As close as OmniVoice, much faster",
+        summary="A voice as close as OmniVoice's, in less than half the time. A Bangla word is wrong a bit more often.",
+        languages=("bn", "hi", "ur", "ta", "te"),
+        language_note="Bangla, Hindi and 9 more",
+        licence="Apache 2.0",
+        commercial=True,
+        needs_transcript=True,
+        packages=(LLAMA, "qwen3-tts-bangla"),
+        chunk_chars=200,
+    ),
+    Model(
         id="fish-s2",
         name="Fish Audio S2 Pro",
         maker="Fish Audio",
@@ -194,6 +227,17 @@ def listening_files() -> list[RemoteFile]:
 
 def model(model_id: str) -> Model:
     return next(m for m in MODELS if m.id == model_id)
+
+
+def offered() -> list[Model]:
+    """The models that can be downloaded, and those that cannot but are on this computer already."""
+    return [m for m in MODELS if m.downloadable or not downloads.missing(m.files, paths.models_dir())]
+
+
+def names(models: Iterable[Model]) -> str:
+    """At least one model's name, or several as in "OmniVoice, Qwen3-TTS and Fish Audio S2 Pro"."""
+    *most, last = (model.name for model in models)
+    return f"{', '.join(most)} and {last}" if most else last
 
 
 def only_needed_by(wanted: Model, others: list[Model]) -> list[str]:

@@ -36,24 +36,19 @@ from .widgets import (
     row,
 )
 
-# About 25 seconds with a wide mix of sounds, and with a surprise and a question for the melody.
+# About 15 seconds with a wide mix of sounds, and with a surprise and a question for the melody.
 SCRIPTS = {
     "Bangla": "আজ সকালে ঝিরঝির বৃষ্টি হচ্ছিল, তাই ছাতা নিয়ে বের হলাম। "
-    "মোড়ের দোকানে গরম চা খেয়ে মনটা একদম ভালো হয়ে গেল। "
     "হঠাৎ দেখি, ভিড়ের মধ্যে পুরোনো এক বন্ধু দাঁড়িয়ে আছে! "
     "সে হেসে জিজ্ঞেস করল, এই বৃষ্টিতে কোথায় যাচ্ছ? "
-    "আমি বললাম, ঢাকার সবচেয়ে বড় ইলিশটা কিনতে। "
-    "তারপর দুজনে গল্প করতে করতে ধীরে ধীরে ঘরে ফিরলাম।",
+    "তারপর দুজনে গল্প করতে করতে ঘরে ফিরলাম।",
     "English": "This morning I walked to the market while it was still quiet. "
-    "The bread was warm, the coffee was strong, and nobody was in a hurry. "
     "Then I saw an old friend by the bridge, for the first time in years! "
     "She laughed and asked, where are you going with that umbrella? "
-    "I said I was only looking for some fresh fish. "
-    "So we took the long way home, and talked about everything.",
+    "So we took the long way home.",
 }
-READING = 24.0  # seconds that a script takes at a normal pace
-SHORT = 10.0  # seconds; with less the voice is clearly not as close
-MAX_RECORDING = 45  # seconds: time for a slow reader to finish, though no more than the first 30 are used
+READING = 15.0  # seconds that a script takes at a normal pace
+MAX_RECORDING = 30  # seconds: time for a slow reader to finish, though no more than the first 20 are used
 NOTES = (  # while it records, until so many seconds
     (audio.ENOUGH, f"Keep going. {audio.BEST_REFERENCE} is best."),
     (audio.MAX_REFERENCE, "Enough for a good clone. Stop when you finish the text."),
@@ -354,7 +349,7 @@ class NewVoice(QWidget):
             self.tips[0].say(False, "Some noise, so cleaning is on")
         else:
             self.tips[0].say(False, "Some noise behind the voice. Tick the box to clean it up.")
-        if draft.seconds < SHORT:
+        if draft.seconds < audio.ENOUGH:
             self.tips[1].say(False, f"Only {draft.seconds:.1f} s. {audio.BEST_REFERENCE} gives a closer voice.")
         elif facts.shortened or draft.seconds < facts.seconds - 0.1:
             self.tips[1].say(True, f"{draft.seconds:.0f} s, up to your last whole sentence")
@@ -402,7 +397,7 @@ class NewVoice(QWidget):
     def _show_idle(self) -> None:
         self._lead.setText("Read this aloud")
         self.state.setText("Record")
-        self._state_note.setText("Takes about 25 seconds")
+        self._state_note.setText("Takes about 15 seconds")
         self.wave.set_levels([], "wave_source")
         self.script.setExtraSelections([])
 

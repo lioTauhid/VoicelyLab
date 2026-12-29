@@ -287,6 +287,38 @@
    ]
   ]
  },
+ "qwen3-tts": {
+  "repo": "moonbox-dev/Qwen3-TTS-12Hz-1.7B-Base-GGUF",
+  "revision": "803631558ad80bdd39c4bc7d7f880edf2f6ca45e",
+  "files": [
+   [
+    "qwen3-tts-1-7b-Q8_0.gguf",
+    1847874528,
+    "b1329a128a71cc4c26479bd1510e50133ef2b90b3e39b6b71dc5828f64ef5e6d"
+   ],
+   [
+    "mmproj-qwen3-tts-1-7b-F16.gguf",
+    840287936,
+    "458af81652bae8d940e69f683f4960862607d79ece7752ecdbd175067d09043d"
+   ]
+  ]
+ },
+ "qwen3-tts-bangla": {
+  "repo": "",
+  "revision": "",
+  "files": [
+   [
+    "kulfi-qwen3-tts-1-7b-Q8_0.gguf",
+    1847874528,
+    "de965038136c227db4ca2997b3aca511d93cf98f26df7969c54073c2b9125c92"
+   ],
+   [
+    "mmproj-kulfi-qwen3-tts-1-7b-F16.gguf",
+    840287936,
+    "b91c6bbedcd2704389fed8734b75e397ce6f1e0125a42b34208153d5f28e4ef2"
+   ]
+  ]
+ },
  "openvoice-v2": {
   "repo": "myshell-ai/OpenVoiceV2",
   "revision": "f36e7edfe1684461a8343844af60babc2efbb727",

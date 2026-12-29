@@ -203,7 +203,7 @@ class CloneScreen(QWidget):
             silent = [model for model in chosen if model.needs_transcript]
             chosen = [model for model in chosen if not model.needs_transcript]
             if silent:
-                names, verb = " and ".join(model.name for model in silent), "needs" if len(silent) == 1 else "need"
+                names, verb = catalog.names(silent), "needs" if len(silent) == 1 else "need"
                 how = "Press Show words to fill them in." if self.stage.words.isHidden() else "Fill them in above."
                 return chosen, f"{names} also {verb} the words spoken in your clip. {how}"
         return chosen, ""

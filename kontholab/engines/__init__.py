@@ -16,6 +16,8 @@ _MODULES = {
     "zonos3": "zonos3",
     "voxcpm2": "voxcpm2",
     "fish-s2": "fish_s2",
+    "qwen3-tts": "qwen3_tts",
+    "qwen3-tts-bn": "qwen3_tts_bn",
     "openvoice": "openvoice",
 }
 

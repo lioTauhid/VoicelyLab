@@ -358,17 +358,17 @@ def test_recording_becomes_a_voice_with_its_words(window, record, until):
     from kontholab.ui.new_voice import SCRIPTS
 
     screen, library = window.new_voice, window.library
-    draft = record(24, silence=1)
+    draft = record(16, silence=1)
     assert not screen.recording and screen.choose.isEnabled()
     assert screen.name.text() == "My voice" and screen.again.text() == "Record again"
     until(lambda: draft.transcript == SCRIPTS["Bangla"])
-    assert 23 < draft.seconds < 24.5 and "a good length" in screen.tips[1].words.text()
+    assert 15 < draft.seconds < 16.5 and "a good length" in screen.tips[1].words.text()
     screen.allowed.click()
     screen.save.click()
 
     window.go("new")
     screen.language.options["English"].click()
-    draft = record(24, silence=1)
+    draft = record(16, silence=1)
     assert screen.name.text() == "My voice 2" and not screen.allowed.isChecked()  # asked again for every voice
     until(lambda: draft.transcript == SCRIPTS["English"])
     screen.allowed.click()
@@ -377,7 +377,7 @@ def test_recording_becomes_a_voice_with_its_words(window, record, until):
     assert library.voice.name == "My voice 2"
 
 
-@pytest.mark.parametrize("seconds, sentences", [(18, 4), (40, 6)])  # stopped inside the fifth; too much was said
+@pytest.mark.parametrize("seconds, sentences", [(14, 3), (28, 4)])  # stopped inside the last one; too much was said
 def test_a_recording_ends_with_a_whole_sentence(window, record, until, seconds, sentences):
     from kontholab.text import sentences as split
     from kontholab.ui.new_voice import SCRIPTS
@@ -392,27 +392,27 @@ def test_a_recording_ends_with_a_whole_sentence(window, record, until, seconds, 
 
 
 def test_words_typed_while_the_app_listens_are_kept(window, record, until):
-    draft = record(18)
+    draft = record(14)
     window.new_voice.words.box.setPlainText("যা বলেছি")
     until(lambda: not window.library.is_listening(draft))
-    assert draft.transcript == "যা বলেছি" and draft.seconds > 16.5  # and they are the words of the whole clip
+    assert draft.transcript == "যা বলেছি" and draft.seconds > 12.5  # and they are the words of the whole clip
 
 
 def test_a_voice_saved_while_the_app_listens(window, record, until):
-    draft = record(18)
+    draft = record(14)
     window.new_voice.allowed.click()
     window.new_voice.save.click()
     until(lambda: draft.transcript)
     (saved,) = voices.load_all()
-    assert saved.seconds == 16 and saved.transcript == draft.transcript
-    assert window.clone.stage.clip.sound.seconds == pytest.approx(16, abs=0.01)
+    assert saved.seconds == 12 and saved.transcript == draft.transcript
+    assert window.clone.stage.clip.sound.seconds == pytest.approx(12, abs=0.01)
 
 
 def test_a_noisy_reading_is_cleaned_from_its_final_clip(window, record, until):
-    draft = record(18, noise=0.01)
+    draft = record(14, noise=0.01)
     assert window.library.is_cleaning(draft) and window.library.is_listening(draft)
     until(lambda: not window.library.is_cleaning(draft))
-    assert draft.wav == draft.cleaned and sf.info(draft.cleaned).duration == draft.seconds == 16
+    assert draft.wav == draft.cleaned and sf.info(draft.cleaned).duration == draft.seconds == 12
 
 
 def test_a_short_recording_is_not_called_good(window, record):
@@ -427,10 +427,10 @@ def test_without_the_listening_models(window, microphone, speech, monkeypatch, r
 
     monkeypatch.setattr(downloads, "missing", lambda files, root: files)
     screen = window.new_voice
-    microphone.recording = speech(24, 48_000)
+    microphone.recording = speech(16, 48_000)
     screen.record.click()
     screen._tick.stop()  # the test is the clock
-    for _ in range(24 * 20 if read_to_the_end else 12 * 20):
+    for _ in range(16 * 20 if read_to_the_end else 8 * 20):
         screen._recorder.level = 0.3
         screen._follow_recording()
     screen.record.click()
@@ -440,7 +440,7 @@ def test_without_the_listening_models(window, microphone, speech, monkeypatch, r
 
 def test_the_notes_while_recording(window, microphone, speech):
     screen, notes = window.new_voice, []
-    for seconds in (8, 20, 33):
+    for seconds in (6, 15, 23):
         microphone.recording = speech(seconds, 48_000)
         screen.record.click()
         assert screen.recording and screen.state.text() == f"Recording, 0:{seconds:02}"
@@ -449,7 +449,7 @@ def test_the_notes_while_recording(window, microphone, speech):
         screen.record.click()
         screen.again.click()
     assert [note.split(".")[0] for note in notes] == ["Keep going", "Enough for a good clone", "That is all it needs"]
-    microphone.recording = speech(46, 48_000)
+    microphone.recording = speech(31, 48_000)
     screen.record.click()
     assert not screen.recording and window.library.draft  # it ends by itself
 
@@ -490,7 +490,7 @@ def test_the_words_light_up_only_while_somebody_reads(window, microphone, speech
 
 
 @pytest.mark.parametrize("language", ["Bangla", "English"])
-@pytest.mark.parametrize("seconds", [19, 23, 27])
+@pytest.mark.parametrize("seconds", [12, 15, 18])
 def test_the_words_light_up_at_the_pace_of_the_reader(app, language, seconds):
     from kontholab.ui.new_voice import SCRIPTS, Follower
 
@@ -690,17 +690,17 @@ def test_only_models_that_speak_the_language_run(window, clip, add):
     add(clip)
     clone = window.clone
     clone.text.setPlainText("আমি বাংলায় কথা বলি")
-    bangla = ["omnivoice", "chatterbox-bn", "fish-s2", "zonos3"]
+    bangla = ["omnivoice", "chatterbox-bn", "qwen3-tts-bn", "fish-s2", "zonos3"]
     assert [m.id for m in clone.plan()[0]] == bangla
     assert [name for name, row in clone.models.rows.items() if row.isVisible()] == bangla
-    assert clone.models._more.text() == "4 more do not speak Bangla"
+    assert clone.models._more.text() == "5 more do not speak Bangla"
     clone.models._more.click()
     assert clone.models._others.isVisible() and "Pocket TTS · English" in clone.models._others.text()
     clone.text.setPlainText("I speak English")
-    english = ["omnivoice", "chatterbox-en", "pocket", "voxcpm2", "fish-s2", "zonos3", "openvoice"]
+    english = ["omnivoice", "chatterbox-en", "pocket", "voxcpm2", "qwen3-tts", "fish-s2", "zonos3", "openvoice"]
     assert [m.id for m in clone.plan()[0]] == english
     clone.language.setCurrentIndex(clone.language.findData("fr"))
-    assert [m.id for m in clone.plan()[0]] == ["omnivoice", "voxcpm2", "fish-s2", "zonos3"]
+    assert [m.id for m in clone.plan()[0]] == ["omnivoice", "voxcpm2", "qwen3-tts", "fish-s2", "zonos3"]
     tick_only(window)
     assert clone.plan() == ([], "Tick at least one model.")
 
@@ -724,8 +724,9 @@ def test_model_that_needs_the_words_is_skipped_without_them(window, clip, add):
     window.clone.stage.words.box.setPlainText("")
     models, note = window.clone.plan()
     assert [m.id for m in models] == ["chatterbox-bn", "zonos3"]
-    assert "OmniVoice and Fish Audio S2 Pro also need the words" in note
-    assert "OmniVoice and Fish Audio S2 Pro need these words." in window.clone.stage.words.note.text()
+    assert "OmniVoice, Qwen3-TTS Bangla and Fish Audio S2 Pro also need the words" in note
+    needing = "OmniVoice, Qwen3-TTS, Qwen3-TTS Bangla and Fish Audio S2 Pro need these words."
+    assert needing in window.clone.stage.words.note.text()
 
 
 def test_text_has_a_limit_and_one_line_height(window):
@@ -833,6 +834,20 @@ def test_deleting_a_model_keeps_what_others_need(window, on_disk, home):
     assert not (models / catalog.LLAMA).exists() and (models / "speaker-check").is_dir()
 
 
+def test_a_model_without_an_address_shows_only_where_it_is(window, on_disk, monkeypatch):
+    monkeypatch.setitem(catalog._PINS["pocket-tts"], "repo", "")
+    pocket, line = catalog.model("pocket"), window.models.lines["pocket"]
+    assert pocket not in catalog.offered()
+    on_disk("pocket")
+    window.downloader.changed.emit("")
+    assert pocket in catalog.offered()
+    window.go("models")
+    line.delete.click()
+    assert line.ask.question == "Delete Pocket TTS? You cannot get it back."
+    line.ask.yes.click()
+    assert line.download.isHidden() and window.clone.models.rows["pocket"].download.isHidden()
+
+
 def test_showing_only_some_models(window):
     window.go("models")
     screen = window.models
@@ -840,6 +855,7 @@ def test_showing_only_some_models(window):
     assert [name for name, line in screen.lines.items() if line.isVisible()] == [
         "omnivoice",
         "chatterbox-bn",
+        "qwen3-tts-bn",
         "fish-s2",
         "zonos3",
     ]

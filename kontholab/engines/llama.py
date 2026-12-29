@@ -76,6 +76,7 @@ class Engine:
     helper: str
     not_bf16: tuple[str, ...] = ()  # the helper's other parts, as "word in the name=format"
     skips_brackets = False  # leaves out what is written in brackets
+    last_try: dict = {}  # what is different in the request when every take before went wrong
 
     def __init__(self, device: str):
         self.device = device
@@ -125,14 +126,14 @@ class Engine:
             text = _commas_for_brackets(text)
         expected = max(1.0, len(text) / LETTERS_PER_SECOND.get(language, 13))  # seconds
         takes = []
-        for _ in range(TAKES):
-            sound = self._take(text, language, expected, tick)
+        for number in range(1, TAKES + 1):
+            sound = self._take(text, language, expected, tick, **(self.last_try if number == TAKES else {}))
             takes.append((_oddness(sound, self.rate, expected), len(takes), sound))
             if takes[-1][0] < 1:
                 break
         return min(takes)[2]
 
-    def _take(self, text: str, language: str, expected: float, tick) -> np.ndarray:
+    def _take(self, text: str, language: str, expected: float, tick, **different) -> np.ndarray:
         request = {
             "input": text,
             "lang": language,
@@ -140,6 +141,7 @@ class Engine:
             "response_format": "pcm",
             "stream": True,
             **self._voice,
+            **different,
         }
         sound = bytearray()
         try:

@@ -87,12 +87,12 @@ def _say(engine, chunks: list[str], language: str, checker, report) -> tuple[lis
 
 def _set_voice(engine, model, wav: str, words: str) -> None:
     """Hand over the voice sample. A model that is also told its words gets nothing else that is said in it,
-    and no more whole sentences than it makes use of."""
+    and of a voice that was saved with a longer clip only the first whole sentences."""
     from . import audio, listen
 
     if model.needs_transcript:
         samples, rate = audio.read_audio(wav)
-        fitting, words = listen.only_its_words(samples, rate, words, model.clip_seconds)
+        fitting, words = listen.only_its_words(samples, rate, words, audio.MAX_REFERENCE)
         if fitting is not samples:
             with tempfile.TemporaryDirectory() as own:
                 part = str(Path(own) / "voice.wav")

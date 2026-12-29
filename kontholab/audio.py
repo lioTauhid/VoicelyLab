@@ -10,10 +10,10 @@ import soundfile as sf
 import soxr
 
 RATE = 24_000  # every model here works at 24 kHz
-MAX_REFERENCE = 30.0  # seconds; with more no clone came closer, and some left out words
-ENOUGH = 15.0  # seconds; no clip is made shorter than this only to end it with a whole sentence
+MAX_REFERENCE = 20.0  # seconds; with more hardly any clone came closer, and some left out words
+ENOUGH = 10.0  # seconds; no clip is made shorter than this only to end it with a whole sentence
 GOOD_REFERENCE = 5.0
-BEST_REFERENCE = "15 to 30 seconds"
+BEST_REFERENCE = "15 to 20 seconds"
 FRAME = 0.02  # seconds, the length of a piece whose loudness is measured
 MARGIN = 8  # frames of quiet kept around the speech
 

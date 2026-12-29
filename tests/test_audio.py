@@ -36,11 +36,10 @@ def said(speech, *parts):
 @pytest.mark.parametrize(
     "parts, end",
     [
-        ((8, 0.6, 8, 0.6, 9, 0.6, 8), 26.2),  # the limit is inside the fourth sentence
-        ((8, 0.6, 8, 0.6, 7, 0.3, 4, 0.3, 8), 16.6),  # only commas stand closer to it
-        ((8, 0.4, 8, 0.4, 8, 0.4, 8), 24.8),  # somebody who never pauses for long
-        ((8, 0.6, 8, 0.6, 9, 3, 8), 26.2),  # nor is one long pause a reason to end sooner
-        ((10, 3, 12, 0.5, 9), 25.0),
+        ((5, 0.6, 5, 0.6, 6, 0.6, 6), 17.2),  # the limit is inside the fourth sentence
+        ((5, 0.6, 5, 0.6, 4, 0.3, 4, 0.3, 6), 10.6),  # only commas stand closer to it
+        ((5, 0.4, 5, 0.4, 6, 0.4, 6), 16.8),  # somebody who never pauses for long
+        ((11, 3, 5, 0.5, 6), 19.0),  # one long pause is no reason to end sooner
     ],
 )
 def test_a_long_recording_ends_with_a_whole_sentence(speech, parts, end):
@@ -49,10 +48,10 @@ def test_a_long_recording_ends_with_a_whole_sentence(speech, parts, end):
 
 
 def test_a_recording_that_breaks_off_ends_a_sentence_earlier(speech):
-    clip = said(speech, 9, 0.6, 9, 0.6, 3.2)
+    clip = said(speech, 6, 0.6, 6, 0.6, 3.2)
     reference = audio.prepare_reference(clip, audio.RATE)
-    assert reference.shortened and reference.seconds == pytest.approx(18.6 + audio.MARGIN * audio.FRAME, abs=0.1)
-    for whole in (said(speech, 9, 0.6, 9, 0.6, 3.2, 0.5), said(speech, 9, 0.6, 3.2)):  # it ends; it is short already
+    assert reference.shortened and reference.seconds == pytest.approx(12.6 + audio.MARGIN * audio.FRAME, abs=0.1)
+    for whole in (said(speech, 6, 0.6, 6, 0.6, 3.2, 0.5), said(speech, 6, 0.6, 3.2)):  # it ends; it is short already
         assert not audio.prepare_reference(whole, audio.RATE).shortened
     assert not audio.prepare_reference(clip, audio.RATE, finished=True).shortened
 

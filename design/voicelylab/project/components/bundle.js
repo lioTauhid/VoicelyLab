@@ -154,10 +154,12 @@ var EVERY = 'every';
 var MODELS = [
   { id: 'omnivoice', name: 'OmniVoice', speaks: EVERY, langs: 'Bangla, English and 600+ more', short: 'Clearest Bangla, closest voice', lic: 'CC BY-NC 4.0', free: false, size: '3.3 GB', took: 38, words: 97, seconds: 14, match: .81, seed: 31, ready: true },
   { id: 'chatterbox-bn', name: 'Chatterbox Bangla', speaks: ['Bangla'], langs: 'Bangla', short: 'Made for Bangla, nearly as close', lic: 'MIT', free: true, size: '3.5 GB', took: 24, words: 91, seconds: 13, match: .76, seed: 47, ready: true },
+  { id: 'qwen3-tts-bn', name: 'Qwen3-TTS Bangla', speaks: ['Bangla'], langs: 'Bangla, Hindi and 9 more', short: 'As close as OmniVoice, much faster', lic: 'Apache 2.0', free: true, size: '2.7 GB', took: 12, words: 94, seconds: 14, match: .84, seed: 116, ready: true },
   { id: 'fish-s2', name: 'Fish Audio S2 Pro', speaks: EVERY, langs: 'Bangla, English and 80+ more', short: 'Close voice, the slowest one', lic: 'Fish Audio Research License', free: false, size: '6.4 GB', took: 71, words: 84, seconds: 15, match: .72, seed: 58, ready: true },
   { id: 'zonos3', name: 'ZONOS3 Mini', speaks: EVERY, langs: 'Bangla, English and 41 more', short: 'Four times as fast as OmniVoice', lic: 'Apache 2.0', free: true, size: '2.0 GB', took: 9, words: 88, seconds: 13, match: .69, seed: 63, ready: false },
   { id: 'chatterbox-en', name: 'Chatterbox', speaks: ['English'], langs: 'English', short: 'Closest voice in English', lic: 'MIT', free: true, size: '3.2 GB', took: 19, words: 98, seconds: 8, match: .84, seed: 71, ready: true },
   { id: 'voxcpm2', name: 'VoxCPM2', speaks: ['English'], langs: 'English, Hindi and 28 more', short: 'Close voice, clear English', lic: 'Apache 2.0', free: true, size: '3.6 GB', took: 26, words: 96, seconds: 8, match: .77, seed: 82, ready: true },
+  { id: 'qwen3-tts', name: 'Qwen3-TTS', speaks: ['English'], langs: 'English, Chinese and 8 more', short: 'Clear English, faster than OmniVoice', lic: 'Apache 2.0', free: true, size: '2.7 GB', took: 13, words: 98, seconds: 8, match: .75, seed: 127, ready: true },
   { id: 'pocket', name: 'Pocket TTS', speaks: ['English'], langs: 'English', short: 'Small and very fast, partly alike', lic: 'CC BY 4.0', free: true, size: '500 MB', took: 4, words: 93, seconds: 7, match: .49, seed: 94, ready: true },
   { id: 'openvoice', name: 'OpenVoice V2', speaks: ['English'], langs: 'English', short: 'Small and fast, slightly alike', lic: 'MIT', free: true, size: '343 MB', took: 5, words: 95, seconds: 7, match: .41, seed: 105, ready: true }
 ];
@@ -183,9 +185,9 @@ var RUNS = [
   { id: 'r1', text: 'আর ১৯৫২ সালের একুশে ফেব্রুয়ারি এই ভাষার জন্যই মানুষ প্রাণ দিয়েছিল।', voice: VOICES[1], models: ['omnivoice', 'chatterbox-bn'], when: '26 Dec, 21:40' }
 ];
 var SCRIPTS = {
-  Bangla: 'আজ সকালে ঝিরঝির বৃষ্টি হচ্ছিল, তাই ছাতা নিয়ে বের হলাম। মোড়ের দোকানে গরম চা খেয়ে মনটা একদম ভালো হয়ে গেল। হঠাৎ দেখি, ভিড়ের মধ্যে পুরোনো এক বন্ধু দাঁড়িয়ে আছে! সে হেসে জিজ্ঞেস করল, এই বৃষ্টিতে কোথায় যাচ্ছ? আমি বললাম, ঢাকার সবচেয়ে বড় ইলিশটা কিনতে। তারপর দুজনে গল্প করতে করতে ধীরে ধীরে ঘরে ফিরলাম।',
-  English: 'This morning I walked to the market while it was still quiet. The bread was warm, the coffee was strong, and nobody was in a hurry. Then I saw an old friend by the bridge, for the first time in years! She laughed and asked, where are you going with that umbrella? I said I was only looking for some fresh fish. So we took the long way home, and talked about everything.'
-}, READING = 24, BEST = '15 to 30 seconds';
+  Bangla: 'আজ সকালে ঝিরঝির বৃষ্টি হচ্ছিল, তাই ছাতা নিয়ে বের হলাম। হঠাৎ দেখি, ভিড়ের মধ্যে পুরোনো এক বন্ধু দাঁড়িয়ে আছে! সে হেসে জিজ্ঞেস করল, এই বৃষ্টিতে কোথায় যাচ্ছ? তারপর দুজনে গল্প করতে করতে ঘরে ফিরলাম।',
+  English: 'This morning I walked to the market while it was still quiet. Then I saw an old friend by the bridge, for the first time in years! She laughed and asked, where are you going with that umbrella? So we took the long way home.'
+}, READING = 15, BEST = '15 to 20 seconds';
 
 /* ---------- composites ---------- */
 function VoiceStage(p) {
@@ -309,11 +311,11 @@ function ScriptBooth(p) {
     h('div.words', { ref: box }, h('p.t-script', words.map(function (w, i) { return h('span', { key: i, className: i < said ? 'said' : '' }, w + ' '); }))),
     h(Waveform, { level: level, tone: on ? 'live' : 'source', label: on ? 'Microphone level' : 'Microphone is off' }),
     h('div.row.gap4', h('button.rec', { type: 'button', 'aria-label': on ? 'Stop recording' : 'Record', onClick: p.onRecord }, h(Icon, { name: on ? 'stop' : 'mic', size: 34 })),
-      h('div.grow', h('div.t-heading', on ? 'Recording, ' + clock(p.seconds) : 'Record'), h('div.t-cap', !on ? 'Takes about 25 seconds' : p.seconds < 15 ? 'Keep going. ' + BEST + ' is best.' : p.seconds < 30 ? 'Enough for a good clone. Stop when you finish the text.' : 'That is all it needs. It will end with your last whole sentence.'))));
+      h('div.grow', h('div.t-heading', on ? 'Recording, ' + clock(p.seconds) : 'Record'), h('div.t-cap', !on ? 'Takes about 15 seconds' : p.seconds < 10 ? 'Keep going. ' + BEST + ' is best.' : p.seconds < 20 ? 'Enough for a good clone. Stop when you finish the text.' : 'That is all it needs. It will end with your last whole sentence.'))));
 }
 function NewVoiceScreen(p) {
   var S = useState(null), L = useState('Bangla'), G = useState(null), N = useState(p.first ? 'My voice' : 'My voice 2'), W = useState(''), OK = useState(false), C = useState(false);
-  useEffect(function () { if (S[0] == null) return; if (S[0] >= 45) { stop(); return; } var t = setTimeout(function () { S[1](S[0] + .1); }, 100); return function () { clearTimeout(t); }; }, [S[0]]);
+  useEffect(function () { if (S[0] == null) return; if (S[0] >= 30) { stop(); return; } var t = setTimeout(function () { S[1](S[0] + .1); }, 100); return function () { clearTimeout(t); }; }, [S[0]]);
   function stop() { // the clip ends with the last whole sentence that was read
     var all = SCRIPTS[L[0]], upto = Math.min(1, S[0] / READING) * all.length, read = '';
     all.match(/[^।.!?]+[।.!?]\s*/g).forEach(function (one) { if ((read + one).trim().length <= upto + 1) read += one; });

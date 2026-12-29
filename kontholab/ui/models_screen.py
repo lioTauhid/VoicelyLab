@@ -79,7 +79,7 @@ class ModelLine(QWidget):
     def refresh(self) -> None:
         package = self._package
         missing, state = package.missing, package.state
-        self.download.setVisible(bool(missing) and not state)
+        self.download.setVisible(bool(missing) and not state and self.model.downloadable)
         self.download.setText(f"Download {widgets.size(missing)}")
         self.download.setAccessibleName(f"Download {self.model.name}, {widgets.size(missing)}")
         self._bar.setVisible(state == "downloading")
@@ -98,8 +98,9 @@ class ModelLine(QWidget):
 
     def _ask_first(self) -> None:
         size = widgets.size(self._models.freed(self.model))
+        after = f"To use it again you would download {size}." if self.model.downloadable else "You cannot get it back."
         self._facts.hide()
-        self.ask.ask(f"Delete {self.model.name}? To use it again you would download {size}.")
+        self.ask.ask(f"Delete {self.model.name}? {after}")
 
     def _answered(self, yes: bool) -> None:
         self.ask.hide()
@@ -114,7 +115,7 @@ class ModelsScreen(QWidget):
         self.show_only = Segmented("Show", list(SHOWN))
         layout = column(self)
         layout.addWidget(head(label("Models", "title"), 1, self.show_only))
-        self.lines = {model.id: ModelLine(model, models) for model in catalog.MODELS}
+        self.lines = {model.id: ModelLine(model, models) for model in models.all}
         self._rules = {name: widgets.line() for name in self.lines}
         table = panel()
         rows = column(table, (1, 1, 1, 1))

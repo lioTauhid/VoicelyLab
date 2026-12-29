@@ -18,9 +18,10 @@ class Models(QObject):
     def __init__(self, downloader: Downloader, runner: Runner, options: Options):
         super().__init__(downloader.parent())
         self._runner, self._options = runner, options
+        self.all = catalog.offered()
         # Every model brings the small voice-match model along.
         check = catalog.files_of(catalog.SPEAKER_CHECK)
-        self.packages = {model.id: Package(downloader, model.id, model.files + check) for model in catalog.MODELS}
+        self.packages = {model.id: Package(downloader, model.id, model.files + check) for model in self.all}
         for package in self.packages.values():
             package.changed.connect(self.changed)
 
@@ -36,7 +37,7 @@ class Models(QObject):
         self.changed.emit()
 
     def _own_packages(self, model: catalog.Model) -> list[str]:
-        return catalog.only_needed_by(model, [other for other in catalog.MODELS if self.is_ready(other)])
+        return catalog.only_needed_by(model, [other for other in self.all if self.is_ready(other)])
 
     def freed(self, model: catalog.Model) -> int:
         """How many bytes deleting it gives back; 0 when other models use all of its files."""
@@ -117,7 +118,7 @@ class ModelRow(QWidget):
         self.ready = not missing
         self.tick.setVisible(self.ready)
         self._name.setVisible(not self.ready)
-        self.download.setVisible(not self.ready and not state)
+        self.download.setVisible(not self.ready and not state and self.model.downloadable)
         self.download.setText(widgets.size(missing))
         self.download.setAccessibleName(f"Download {self.model.name}, {widgets.size(missing)}")
         self.download.setToolTip(self.download.accessibleName())
@@ -134,7 +135,7 @@ class ModelsPanel(QWidget):
 
     def __init__(self, models: Models):
         super().__init__()
-        self.rows = {model.id: ModelRow(model, models) for model in catalog.MODELS}
+        self.rows = {model.id: ModelRow(model, models) for model in models.all}
         self._lines = {}
         self._language = label(role="caption")
         self._more = Button("", "link")

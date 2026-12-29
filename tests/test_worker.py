@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from kontholab import catalog, finish, listen, paths, worker
+from kontholab import audio, catalog, finish, listen, paths, worker
 from kontholab.listen import Heard
 
 
@@ -108,7 +108,7 @@ def test_only_a_model_that_is_told_the_words_gets_a_shorter_clip(tmp_path, monke
     engine = Engine()
     worker._set_voice(engine, catalog.model(model), str(recording), "its words")
     assert engine.seconds == seconds and sf.info(recording).duration == 3
-    assert asked == ([catalog.model(model).clip_seconds] if catalog.model(model).needs_transcript else [])
+    assert asked == ([audio.MAX_REFERENCE] if catalog.model(model).needs_transcript else [])
 
 
 def test_a_finished_result_is_as_loud_as_promised(ask, tmp_path):

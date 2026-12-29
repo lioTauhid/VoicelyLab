@@ -8,8 +8,6 @@ from ..text import guess_language
 from .library import Library
 from .widgets import Badge, Button, Check, Clip, OneLine, TextBox, column, label, row, set_tone
 
-NEED_WORDS = " and ".join(model.name for model in catalog.MODELS if model.needs_transcript)
-
 
 class CleanCheck(Check):
     """Clean up background noise: ticked or not, at work, or waiting for a small download."""
@@ -75,7 +73,8 @@ class WordsEditor(QWidget):
         note = library.listener.note
         self.fill.setText("Listening…" if listening else "Fill in for me" + f" ({note})" * bool(note))
         self.fill.setEnabled(not listening and not library.listener.state)
-        words = f"{NEED_WORDS} need these words. The other models do not."
+        needing = catalog.names(model for model in catalog.offered() if model.needs_transcript)
+        words = f"{needing} need these words. The other models do not."
         self.note.setText("Correct anything that differs from the clip." if voice.transcript else words)
 
 

@@ -13,7 +13,7 @@ import psutil
 import pytest
 
 from kontholab import catalog, downloads, paths
-from kontholab.engines import llama
+from kontholab.engines import fish_s2, llama, qwen3_tts, qwen3_tts_bn, voxcpm2, zonos3
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the stand-in is a script with a #! line")
 
@@ -50,6 +50,22 @@ def model(home):
     return requests
 
 
+@pytest.mark.parametrize(
+    ("name", "module"),
+    [
+        ("voxcpm2", voxcpm2),
+        ("qwen3-tts", qwen3_tts),
+        ("qwen3-tts-bn", qwen3_tts_bn),
+        ("fish-s2", fish_s2),
+        ("zonos3", zonos3),
+    ],
+)
+def test_looks_for_the_files_that_are_downloaded(name, module):
+    engine = module.Engine
+    assert catalog.model(name).packages == (catalog.LLAMA, engine.folder)
+    assert {engine.model, engine.helper} == {file.path for file in catalog.files_of(engine.folder)}
+
+
 def gone(pid: int) -> bool:
     end = time.monotonic() + 5
     while time.monotonic() < end:
@@ -79,6 +95,30 @@ def test_a_clip_that_went_wrong_is_made_again(model):
     # Never right: after three takes the shortest is used.
     assert len(engine.say("endless", "en", lambda f: None)) == 4 * 48_000
     assert len(model()) == 5
+
+
+def test_the_last_try_goes_by_the_sound_of_the_voice_alone(model):
+    class Continuing(qwen3_tts.Engine):
+        folder, model, helper = "hum", "hum.gguf", "helper.gguf"
+        rate = 48_000
+
+    engine = Continuing("cpu")
+    engine.set_voice(str(model.voice), "words of the clip")
+    engine.say("endless", "en", lambda f: None)
+    assert [request["speaker_ref_text"] for request in model()] == ["words of the clip"] * 2 + [""]
+
+
+def test_the_bangla_version_gets_the_letters_it_has_learned(model):
+    class Bangla(qwen3_tts_bn.Engine):
+        folder, model, helper = "hum", "hum.gguf", "helper.gguf"
+        rate = 48_000
+
+    engine = Bangla("cpu")
+    engine.set_voice(str(model.voice), "প\u09dcা হ\u09df")
+    engine.say("আষা\u09dd, কোথা\u09df", "bn", lambda f: None)
+    (request,) = model()
+    assert request["speaker_ref_text"] == "প\u09a1\u09bcা হ\u09af\u09bc"
+    assert request["input"] == "আষা\u09a2\u09bc, কোথা\u09af\u09bc" and request["lang"] == "en"
 
 
 @pytest.mark.parametrize(
