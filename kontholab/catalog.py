@@ -56,6 +56,7 @@ class Model:
     needs_transcript: bool
     packages: tuple[str, ...]
     chunk_chars: int  # longest piece of text given to the model at once
+    feelings: tuple[str, ...] | None = ()  # the languages it speaks sadly from a sad clip, and so on; None: any
 
     @property
     def files(self) -> list[RemoteFile]:
@@ -67,6 +68,9 @@ class Model:
 
     def speaks(self, language: str) -> bool:
         return self.languages is None or language in self.languages
+
+    def feels(self, language: str) -> bool:
+        return self.feelings is None or language in self.feelings
 
 
 # The program that runs VoxCPM2, S2 Pro, Qwen3-TTS and ZONOS3 (see engines/llama.py), one build per system.
@@ -86,6 +90,7 @@ MODELS = (
         needs_transcript=True,
         packages=("omnivoice",),
         chunk_chars=180,
+        feelings=None,
     ),
     Model(
         id="chatterbox-bn",
@@ -114,6 +119,7 @@ MODELS = (
         needs_transcript=False,
         packages=("chatterbox",),
         chunk_chars=260,
+        feelings=("en",),
     ),
     Model(
         id="pocket",
@@ -142,6 +148,7 @@ MODELS = (
         needs_transcript=False,
         packages=(LLAMA, "voxcpm2"),
         chunk_chars=200,
+        feelings=("en",),
     ),
     Model(
         id="qwen3-tts",
@@ -156,6 +163,7 @@ MODELS = (
         needs_transcript=True,
         packages=(LLAMA, "qwen3-tts"),
         chunk_chars=200,
+        feelings=("en",),
     ),
     Model(
         id="qwen3-tts-bn",
@@ -184,6 +192,7 @@ MODELS = (
         needs_transcript=True,
         packages=(LLAMA, "fish-s2-pro"),
         chunk_chars=200,
+        feelings=("en",),
     ),
     Model(
         id="zonos3",
@@ -198,6 +207,7 @@ MODELS = (
         needs_transcript=False,
         packages=(LLAMA, "zonos3-mini"),
         chunk_chars=200,
+        feelings=("en",),
     ),
     Model(
         id="openvoice",

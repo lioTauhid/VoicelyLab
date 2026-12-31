@@ -12,6 +12,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QScrollArea
 
 from kontholab import audio, catalog, downloads, paths, results, voices
+from kontholab.ui.samples import SampleRow
 
 
 @pytest.fixture
@@ -863,6 +864,146 @@ def test_showing_only_some_models(window):
     assert not screen.lines["omnivoice"].isVisible() and screen.lines["pocket"].isVisible()
 
 
+# ----- feelings -----
+
+
+@pytest.mark.parametrize(
+    "before, selected, after, wanted",
+    [
+        ("", "", "", "[sad] "),
+        ("One.", "", "", "One. [sad] "),
+        ("One. ", "", "Two.", "One. [sad] Two."),
+        ("One. ", "Two.", " Three.", "One. [sad] Two. [normal] Three."),
+        ("One.\n", "Two.\nThree.", "\nFour.", "One.\n[sad] Two.\nThree. [normal]\nFour."),
+        ("[angry] One. ", "Two. ", "Three.", "[angry] One. [sad] Two. [angry] Three."),
+        ("One. ", "[happy] Two.", " Three.", "One. [sad] Two. [happy] Three."),
+        ("One. ", "Two.", "", "One. [sad] Two."),
+        ("হ্যাঁ 😀 ", "আসো।", " যাই।", "হ্যাঁ 😀 [sad] আসো। [normal] যাই।"),
+    ],
+)
+def test_a_feeling_is_put_into_the_text(window, before, selected, after, wanted):
+    """Where the cursor is, for all that follows; or around the selected words only."""
+    text = window.clone.text
+    text.setPlainText(before + selected + after)
+    cursor = text.textCursor()
+    start, end = (len(part.encode("utf-16-le")) // 2 for part in (before, before + selected))
+    cursor.setPosition(start)
+    cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+    text.setTextCursor(cursor)
+    sad = next(action for action in window.clone.feelings.actions() if action.text() == "Sad")
+    sad.trigger()
+    assert text.toPlainText() == wanted
+    text.undo()
+    assert text.toPlainText() == before + selected + after
+
+
+def test_marks_have_a_colour_of_their_own(window):
+    window.clone.text.setPlainText("😀 এক [sad] two [pause 1s] three [laughing]")
+    line = window.clone.text.document().firstBlock()
+    green = [line.text().encode("utf-16-le")[2 * f.start : 2 * (f.start + f.length)] for f in line.layout().formats()]
+    assert [part.decode("utf-16-le") for part in green] == ["[sad]", "[pause 1s]"]  # the last one is not ours
+
+
+def test_a_voice_learns_a_feeling_once(window, clip, until, add, monkeypatch):
+    voice, clone = add(clip), window.clone
+    tick_only(window, "omnivoice", "chatterbox-en")
+    seen, say = [], SampleRow._say
+
+    def heard(row, words, *more):
+        seen.append((row.name, words))
+        say(row, words, *more)
+
+    monkeypatch.setattr(SampleRow, "_say", heard)
+    clone.text.setPlainText("One. [sad] Two. [normal] Three.")
+    assert clone.generate.isEnabled() and clone.hint.text() == "31 characters"  # nothing to do or to know first
+    for learning in (True, False):
+        seen.clear()
+        clone.generate.click()
+        until(lambda: not window.runner.busy)
+        assert all(row.result for row in rows_of(window).values())
+        assert (("Sample 1 (OmniVoice)", "Learning [sad], only this once…") in seen) == learning
+        assert not any("Learning" in words for name, words in seen if name != "Sample 1 (OmniVoice)")
+    assert [file.name for file in (voice.folder / "feelings").iterdir()] == ["sad from reference.wav"]
+    voices.delete(voice)
+    assert not voice.folder.exists()
+
+
+def test_a_text_without_feelings_is_asked_for_as_before(window, clip, add, monkeypatch):
+    add(clip)
+    tick_only(window, "omnivoice")
+    jobs = []
+    monkeypatch.setattr(window.runner, "start", jobs.extend)
+    for text in ("One. [pause 1s] Two.", "One. [happy] Two."):
+        window.clone.text.setPlainText(text)
+        window.clone.generate.click()
+        window.runner.finished.emit()
+    plain, happy = (job.request for job in jobs)
+    assert "feelings" not in plain and happy.keys() - plain.keys() == {"feelings"}
+    assert happy["feelings"]["happy"][0].endswith("happy from reference.wav")
+
+
+def test_a_model_that_cannot_have_feelings_says_so(window, clip, until, add):
+    add(clip)
+    tick_only(window, "omnivoice", "chatterbox-en", "openvoice")
+    clone = window.clone
+    clone.text.setPlainText("One. [sad] Two.")
+    assert clone.generate.isEnabled() and clone.hint.text() == "OpenVoice V2 speaks English without feelings."
+    clone.text.setPlainText("One. Two.")
+    assert "feelings" not in clone.hint.text()
+
+
+def test_a_model_has_feelings_only_where_it_can(window, clip, until, add, monkeypatch):
+    """ZONOS3 copies them in English, but gets the words wrong when it does so in Bangla."""
+    add(clip)
+    tick_only(window, "omnivoice", "zonos3")
+    clone, jobs = window.clone, []
+    monkeypatch.setattr(window.runner, "start", jobs.extend)
+    for text, note, able in (
+        ("এক। [sad] দুই।", "ZONOS3 Mini speaks Bangla without feelings.", {"omnivoice"}),
+        ("One. [sad] Two.", "15 characters", {"omnivoice", "zonos3"}),
+    ):
+        jobs.clear()
+        clone.text.setPlainText(text)
+        assert clone.hint.text() == note
+        clone.generate.click()
+        window.runner.finished.emit()
+        assert {job.model.id for job in jobs if "feelings" in job.request} == able
+
+
+def test_what_feelings_need_is_downloaded_from_their_menu(window, clip, add, monkeypatch):
+    add(clip)
+    tick_only(window, "omnivoice")
+    clone, wanted = window.clone, []
+    clone.text.setPlainText("One. [sad] Two.")
+    clone.feelings.aboutToShow.emit()
+    assert clone.generate.isEnabled() and not clone.fetch.isVisible()
+    monkeypatch.setattr(downloads, "missing", lambda files, root: [f for f in files if f.path == "s3gen.safetensors"])
+    monkeypatch.setattr(window.downloader, "start", lambda item, files: wanted.append((item, [f.path for f in files])))
+    window.downloader.changed.emit("")
+    assert not clone.generate.isEnabled()
+    assert clone.hint.text() == "Feelings need a download of 1.1 GB first. Start it under Add a feeling."
+    clone.feelings.aboutToShow.emit()
+    assert clone.fetch.isVisible() and clone.fetch.text() == "Download, 1.1 GB"
+    clone.fetch.trigger()
+    assert wanted == [("acting", ["s3gen.safetensors"])]
+
+    monkeypatch.setattr(window.downloader, "state", lambda item: "downloading" if item == "acting" else "")
+    window.downloader.progress.emit("acting", 0.3e9, 1.0e9)
+    assert clone.hint.text() == "Downloading what feelings need: 30% of 1.0 GB."
+    clone.feelings.aboutToShow.emit()
+    assert clone.fetch.text() == "Stop the download"
+    monkeypatch.setattr(window.downloader, "state", lambda item: "")
+    window.downloader.failed.emit("acting", "The internet connection was lost.")
+    assert clone.hint.text() == "The internet connection was lost."
+    monkeypatch.setattr(downloads, "missing", lambda files, root: [])
+    window.downloader.done.emit("acting")
+    assert clone.generate.isEnabled()
+
+    monkeypatch.setattr(downloads, "missing", lambda files, root: [f for f in files if f.path == "s3gen.safetensors"])
+    clone.text.setPlainText("One. Two.")  # whoever does not use feelings never hears of this
+    assert clone.generate.isEnabled() and clone.hint.text() == "9 characters"
+
+
 # ----- samples -----
 
 
@@ -932,7 +1073,7 @@ def test_generate_stands_with_the_text(window, clip, until, add):
     window.activateWindow()
     until(window.isActiveWindow)
     clone.text.setFocus()
-    for _ in ("language", "speed", "pause", "generate"):
+    for _ in ("language", "speed", "pause", "feeling", "generate"):
         QTest.keyClick(window.focusWidget(), Qt.Key.Key_Tab)
     assert window.focusWidget() is clone.generate
 

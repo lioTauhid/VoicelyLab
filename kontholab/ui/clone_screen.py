@@ -3,14 +3,23 @@
 import sys
 
 from PySide6.QtCore import QCoreApplication, QEasingCurve, QEvent, QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import (
+    QColor,
+    QGuiApplication,
+    QKeySequence,
+    QShortcut,
+    QSyntaxHighlighter,
+    QTextCharFormat,
+    QTextCursor,
+)
 from PySide6.QtWidgets import QGridLayout, QSizePolicy, QWidget
 
 from .. import catalog, results
-from ..text import guess_language
+from ..feelings import FEELINGS, NORMAL
+from ..text import feeling_after, feelings_in, guess_language, marks_in, without_feelings
 from . import processes, theme, widgets
 from .library import Library
-from .models import Models, ModelsPanel
+from .models import Models, ModelsPanel, progress_words
 from .options import SPEEDS, Options
 from .samples import SampleCard, SampleRow, SamplesView
 from .settings_screen import FinishCheck, WordsCheck
@@ -46,7 +55,7 @@ class Foot(QWidget):
 
     def _arrange(self) -> None:
         button = max(button.minimumSizeHint().width() for button in self._buttons)
-        narrow = self.width() < self._tools.sizeHint().width() + self.GAP + button
+        narrow = self.width() < self._tools.minimumSizeHint().width() + self.GAP + button
         if narrow != self._narrow:
             self._narrow = narrow
             above, beside = (self._tools, self._note) if narrow else (self._note, self._tools)
@@ -57,7 +66,7 @@ class Foot(QWidget):
 
     def minimumSizeHint(self) -> QSize:
         """As narrow as it can get, however it is arranged now: else the window could not be made smaller."""
-        return QSize(self._tools.sizeHint().width(), super().minimumSizeHint().height())
+        return QSize(self._tools.minimumSizeHint().width(), super().minimumSizeHint().height())
 
     def resizeEvent(self, event):
         self._arrange()
@@ -68,6 +77,21 @@ class Foot(QWidget):
         return super().event(event)
 
 
+class Marks(QSyntaxHighlighter):
+    """Shows what is not spoken, like [pause 1s] and [sad], in green. A mark that is not understood stays as it is."""
+
+    def __init__(self, text: TextBox):
+        super().__init__(text.document())
+        QGuiApplication.styleHints().colorSchemeChanged.connect(self.rehighlight)
+
+    def highlightBlock(self, line: str) -> None:
+        look = QTextCharFormat()
+        look.setForeground(QColor(theme.colours().primary_text))
+        for start, end in marks_in(line):  # Qt counts an emoji as two letters
+            before, long = (len(part.encode("utf-16-le")) // 2 for part in (line[:start], line[start:end]))
+            self.setFormat(before, long, look)
+
+
 class CloneScreen(QWidget):
     new_voice = Signal()
 
@@ -75,6 +99,7 @@ class CloneScreen(QWidget):
         super().__init__()
         self.setObjectName("page")
         self._library, self._options, self.runner = library, options, runner
+        self._acting = models.acting
         self._rows: dict[processes.Job, SampleRow] = {}  # of the samples being made
         self._cards: dict[processes.Job, SampleCard] = {}
 
@@ -99,7 +124,7 @@ class CloneScreen(QWidget):
         library.updated.connect(lambda _: self._refresh())
         models.changed.connect(self._refresh)
         runner.loading.connect(lambda job: self._rows[job].loading())
-        runner.progress.connect(lambda job, fraction: self._rows[job].working(fraction))
+        runner.progress.connect(lambda job, *how_far: self._rows[job].working(*how_far))
         runner.done.connect(self._on_done)
         runner.failed.connect(self._on_failed)
         runner.finished.connect(self._on_finished)
@@ -113,6 +138,7 @@ class CloneScreen(QWidget):
         )
         self.text.grow(34 * 3, 34 * 6)
         self.text.textChanged.connect(self._text_changed)
+        self._marks = Marks(self.text)
         self.language = Select("Language")
         self.language.addItem("", "")
         for code, name in catalog.LANGUAGES.items():
@@ -122,12 +148,24 @@ class CloneScreen(QWidget):
         for name, speed in SPEEDS.items():
             self.speed.addItem(name, speed)
         self.speed.currentTextChanged.connect(lambda name: self._options.put("speed", name))
-        pause = Button("Add a pause", "link")
+        pause = Button("Add a pause", "link", short="Pause")
         pause.setToolTip(
             "Puts [pause 1s] where the cursor is. Change the number for a longer or shorter one.\n"
             "An empty line makes a pause too."
         )
         pause.clicked.connect(self.add_pause)
+        feeling = Button("Add a feeling", "link", short="Feeling")
+        feeling.setToolTip(
+            "Puts a mark like [sad] where the cursor is. What follows is spoken that way, up to the next mark.\n"
+            "Select some words first, and only those are."
+        )
+        choices = {one.name: one.id for one in FEELINGS.values()} | {"Normal again": NORMAL[0]}
+        self.feelings = widgets.add_menu(
+            feeling, {name: lambda mark=mark: self.add_feeling(mark) for name, mark in choices.items()}
+        )
+        self.fetch = self.feelings.addAction("")
+        self.fetch.triggered.connect(lambda: self._acting.cancel() if self._acting.state else self._acting.fetch())
+        self.feelings.aboutToShow.connect(self._offer_download)
         key = "⌘ Return" if sys.platform == "darwin" else "Ctrl+Enter"
         self.generate = Button("Generate", "primary", hint=key)
         self.generate.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
@@ -142,7 +180,8 @@ class CloneScreen(QWidget):
         frame = panel()
         layout = column(frame, (20, 16, 20, 14), 10)
         layout.addWidget(self.text)
-        layout.addWidget(Foot(self.hint, strip(self.language, self.speed, pause, 1), self.generate, self.stop))
+        tools = strip(self.language, self.speed, strip(pause, feeling, gap=0), 1)
+        layout.addWidget(Foot(self.hint, tools, self.generate, self.stop))
         return frame
 
     def _build_side(self, models: Models) -> QWidget:
@@ -165,6 +204,29 @@ class CloneScreen(QWidget):
     def add_pause(self) -> None:
         self.text.insertPlainText(" [pause 1s] ")
         self.text.setFocus()
+
+    def add_feeling(self, mark: str) -> None:
+        """Speak what follows that way; or only the selected words, and then go on as before."""
+        cursor = self.text.textCursor()
+        before = self._between(0, cursor.selectionStart())
+        selected = self._between(cursor.selectionStart(), cursor.selectionEnd())
+        after = self._between(cursor.selectionEnd(), self.text.document().characterCount() - 1)
+        words = without_feelings(selected).strip()
+        if words and after.strip():
+            words += f" [{feeling_after(before + selected) or NORMAL[0]}]" + " " * (not after[0].isspace())
+        cursor.insertText(" " * (before.strip() != "" and not before[-1].isspace()) + f"[{mark}] {words}")
+        self.text.setFocus()
+
+    def _offer_download(self) -> None:
+        missing = self._acting.missing
+        self.fetch.setVisible(bool(missing))
+        self.fetch.setText("Stop the download" if self._acting.state else f"Download, {widgets.size(missing)}")
+
+    def _between(self, start: int, end: int) -> str:
+        part = QTextCursor(self.text.document())
+        part.setPosition(start)
+        part.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+        return part.selectedText().replace("\u2029", "\n")
 
     @property
     def language_code(self) -> str:
@@ -206,7 +268,20 @@ class CloneScreen(QWidget):
                 names, verb = catalog.names(silent), "needs" if len(silent) == 1 else "need"
                 how = "Press Show words to fill them in." if self.stage.words.isHidden() else "Fill them in above."
                 return chosen, f"{names} also {verb} the words spoken in your clip. {how}"
+        if feelings_in(self.text.toPlainText()):
+            plain = [model for model in chosen if not model.feels(self.language_code)]
+            if len(plain) < len(chosen) and self._acting.missing:
+                return [], self._why_no_feelings()
+            if plain:
+                speak = f"speak{'s' * (len(plain) == 1)} {catalog.LANGUAGES[self.language_code]}"
+                return chosen, f"{catalog.names(plain)} {speak} without feelings."
         return chosen, ""
+
+    def _why_no_feelings(self) -> str:
+        if self._acting.state:
+            return f"Downloading what feelings need: {progress_words(self._acting)}."
+        size = widgets.size(self._acting.missing)
+        return self._acting.problem or f"Feelings need a download of {size} first. Start it under Add a feeling."
 
     def _refresh(self) -> None:
         models, note = self.plan()
@@ -223,6 +298,7 @@ class CloneScreen(QWidget):
         if not models or self.runner.busy:
             return
         voice, text = self._library.voice, self.text.toPlainText().strip()
+        feelings = {one: [str(voice.feeling(one)), FEELINGS[one].words] for one in feelings_in(text)}
         cleaned = voice.wav != voice.original
         speed = self.speed.currentData()
         run = results.new_run(text, voice.name + ", cleaned" * cleaned, speed, voice.id, [m.id for m in models])
@@ -242,7 +318,8 @@ class CloneScreen(QWidget):
                     "output": str(run.wav(model.id)),
                     "finish": self.finish.isChecked(),
                     "check": self.check.box.isChecked(),
-                },
+                }
+                | ({"feelings": feelings} if feelings and model.feels(self.language_code) else {}),
             )
             for model in models
         ]

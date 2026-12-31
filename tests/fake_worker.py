@@ -4,8 +4,23 @@ import os
 import time
 
 import numpy as np
+import soundfile as sf
+import torch
 
-from kontholab import engines, worker
+from kontholab import acting, engines, worker
+
+
+class Changer:
+    """Stands in for the voice changer: hums for as long as the clip it is given."""
+
+    sr = 24_000
+
+    def set_target_voice(self, wav):
+        assert os.path.isfile(wav)
+
+    def generate(self, wav):
+        time.sleep(0.05)
+        return torch.from_numpy(0.2 * np.sin(np.arange(int(sf.info(wav).duration * self.sr)) * 0.05)).float()[None]
 
 
 class Engine:
@@ -33,4 +48,5 @@ class Engine:
 
 if __name__ == "__main__":
     engines.create = lambda model_id, device: Engine(device)
+    acting._changer = lambda device: Changer()
     worker.main()

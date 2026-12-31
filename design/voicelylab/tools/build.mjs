@@ -53,8 +53,9 @@ Menu:['Actions',170,'vl-pad',many(`e('div', { className: 'panel row', style: { w
 
 - One or two words per item, the harmful one last and in \`danger\`. An ellipsis means it asks first.
 - Up and Down move, Return chooses, Escape closes and goes back to the button.
+- With \`text\` it is a link that opens the same list, for one choice out of a few: “Add a feeling”.
 
-You provide: \`label\` and \`items\` ({name, danger, onPick}).`],
+You provide: \`label\` and \`items\` ({name, danger, onPick}), and \`text\` for a link.`],
 Confirm:['Actions',102,'vl-col',many(`e('div', { className: 'panel', style: { padding: 16 } }, e(V.Confirm, { focus: false, text: 'Delete OmniVoice? To use it again you would download 3.3 GB.' }))`),
 `Asks once before something is lost: a voice, samples or a downloaded model. It takes the place of the row it is about, so nothing opens over the window.
 
@@ -70,12 +71,13 @@ VoiceStage:['Cloning',250,'vl-col',live('S.voices[0]',`e(V.VoiceStage, { voice: 
 
 You provide: \`voice\` ({name, seed, seconds, lang, words}), \`clean\`, \`onClean\`, \`onWords\`, \`onNew\`.`],
 Composer:['Cloning',240,'vl-col',live('S.text.Bangla',`e(V.Composer, { text: s[0], onText: s[1], lang: null, speed: 'Normal', onLang: noop, onSpeed: noop, samples: 3, hint: s[0].trim() ? '' : 'Type something for the voice to say.', onGenerate: noop })`),
-`Where the user types what the voice should say, with language, speed and pauses beneath and the button that makes the samples at the lower right. Text is set in \`composer\` (20/34) so Bangla conjuncts and vowel signs never touch the next line. The empty field says “Type or paste what the voice should say”.
+`Where the user types what the voice should say, with language, speed, pauses and feelings beneath and the button that makes the samples at the lower right. Text is set in \`composer\` (20/34) so Bangla conjuncts and vowel signs never touch the next line. The empty field says “Type or paste what the voice should say”.
 
 - **Generate** stands in this card because the text is what the user has just finished. It says how many samples will come: “Generate 3 samples”. While they are made, “Stop” takes its place.
 - The line above it counts the characters. When something is missing it says that instead: “Tick at least one model.”
 - In a narrow card the button goes below the tools, with that line beside it. The button’s key is left out where there is no room for it.
 - The language is detected from the text and shown as “Detected: Bangla”, so most people never open that list. \`lang\` is \`null\` until the user picks one.
+- **Add a feeling** puts a mark like \`[sad]\` where the cursor is, for all that follows up to the next mark. With words selected only those get it. In the app the marks are green, as they are not spoken. There is nothing else to set: the user goes on to Generate.
 
 You provide: \`text\`, \`lang\` and \`speed\` with their \`onText\`, \`onLang\` and \`onSpeed\`, \`samples\` (how many), \`hint\` (what is missing), \`onGenerate\`, and \`onStop\` only while samples are made.`],
 ModelRow:['Cloning',430,'vl-col',live('true',`e(React.Fragment, null, e(V.ModelRow, { model: S.models[0], checked: s[0], onChange: s[1] }), e(V.ModelRow, { model: S.models[1], checked: true, onChange: noop }), e(V.ModelRow, { model: S.models[3], onDownload: noop }), e(V.ModelRow, { model: S.models[3], progress: .42 }))`),

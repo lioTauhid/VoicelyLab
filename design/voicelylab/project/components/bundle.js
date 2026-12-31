@@ -118,7 +118,7 @@ function Segmented(p) {
 }
 function Badge(p) { return h('span', { className: cx('vl badge', p.tone) }, p.icon && h(Icon, { name: p.icon, size: 14 }), p.children); }
 function Progress(p) { return h('div.vl.bar', { role: 'progressbar', 'aria-label': p.label, 'aria-valuenow': Math.round(p.value * 100), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('div', { style: { width: p.value * 100 + '%' } })); }
-/** The … button: everything that can be done to one thing, out of the way until asked for. */
+/** The … button: everything that can be done to one thing, out of the way until asked for. With `text` it is a link that opens a list. */
 function Menu(p) {
   var O = useState(!!p.open), box = useRef(null), open = O[0], all = function () { return [].slice.call(box.current.querySelectorAll('[role=menuitem]')); };
   useEffect(function () {
@@ -133,8 +133,9 @@ function Menu(p) {
     if (e.key === 'Escape') { O[1](false); box.current.firstChild.focus(); }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); var l = all(), i = l.indexOf(document.activeElement); l[(i + (e.key === 'ArrowDown' ? 1 : l.length - 1)) % l.length].focus(); }
   };
-  return h('span.vl.menu', { ref: box, onKeyDown: key },
-    h('button.ib', { type: 'button', 'aria-label': p.label, title: p.label, 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: function () { O[1](!open); } }, h(Icon, { name: 'more' })),
+  var opener = { 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: function () { O[1](!open); } };
+  return h('span', { className: cx('vl menu', p.text && 'left'), ref: box, onKeyDown: key },
+    p.text ? h(Button, Object.assign({ variant: 'link', 'aria-label': p.label }, opener), p.text) : h('button.ib', Object.assign({ type: 'button', 'aria-label': p.label, title: p.label }, opener), h(Icon, { name: 'more' })),
     open && h('div.pop', { role: 'menu', 'aria-label': p.label }, p.items.map(function (x) { return h('button', { key: x.name, type: 'button', role: 'menuitem', tabIndex: -1, className: x.danger ? 't-bad' : '', onClick: function () { O[1](false); x.onPick && x.onPick(); } }, x.name); })));
 }
 /** Asks once, in place, before something is lost. Keep has the focus, so Return never deletes by accident. */
@@ -202,15 +203,25 @@ function VoiceStage(p) {
     o[0] && h('div', { style: { display: 'grid', gap: 6 } }, h('label.lab', 'Words spoken in this clip', h('textarea.field', { rows: 2, value: v.words, onChange: function (e) { p.onWords(e.target.value); } })),
       h('div.row', h('span.t-cap.grow', 'Correct anything that differs from the clip. Some models need these words.'), h(Button, { variant: 'link', style: { marginRight: -8 }, disabled: L[0], onClick: fill }, L[0] ? 'Listening…' : 'Fill in for me'))));
 }
+var FEELINGS = { Happy: 'happy', Sad: 'sad', Angry: 'angry', Whisper: 'whisper', 'Normal again': 'normal' };
+/** Puts a mark where the cursor is, for all that follows. With words selected only those get the feeling, and then it goes on as before. */
+function mark(text, from, to, feeling) {
+  var before = text.slice(0, from), words = text.slice(from, to).trim(), after = text.slice(to), was = (before.match(/\[(happy|sad|angry|whisper|normal)\]/g) || ['[normal]']).pop();
+  if (words && after.trim()) words += ' ' + was + (/^\s/.test(after) ? '' : ' ');
+  return before + (/\S$/.test(before) ? ' ' : '') + '[' + feeling + '] ' + words + after;
+}
 /** The text and all that is done with it. The line above the button counts, or says what is missing. */
 function Composer(p) {
-  var langs = ['Detected: ' + guess(p.text), 'Bangla', 'English'], n = p.text.trim().length;
+  var langs = ['Detected: ' + guess(p.text), 'Bangla', 'English'], n = p.text.trim().length, box = useRef(null);
+  var add = function (what) { return h('span.w', h('span.long', 'Add a '), what); }; // in a narrow card only the last word stays
+  var put = function (f) { var b = box.current; p.onText(mark(p.text, b.selectionStart, b.selectionEnd, f)); b.focus(); };
   return h('section.vl.panel.comp', { 'aria-label': 'Text to speak' },
-    h('textarea', { 'aria-label': 'Text to speak', value: p.text, placeholder: 'Type or paste what the voice should say', onChange: function (e) { p.onText(e.target.value); } }),
+    h('textarea', { ref: box, 'aria-label': 'Text to speak', value: p.text, placeholder: 'Type or paste what the voice should say', onChange: function (e) { p.onText(e.target.value); } }),
     h('div.under', h('span.t-cap.note', p.hint || n + (n === 1 ? ' character' : ' characters')),
       h('div.row', h(Select, { label: 'Language', value: p.lang || langs[0], options: langs, onChange: function (l) { p.onLang(l === langs[0] ? null : l); } }),
         h(Select, { label: 'Speed', prefix: 'Speed', value: p.speed, options: ['Slow', 'A little slower', 'Normal', 'A little faster', 'Fast'], onChange: p.onSpeed }),
-        h(Button, { variant: 'link', onClick: function () { p.onText(p.text + ' [pause 1s] '); } }, 'Add a pause')),
+        h('span.links', h(Button, { variant: 'link', onClick: function () { p.onText(p.text + ' [pause 1s] '); }, 'aria-label': 'Add a pause' }, add('pause')),
+          h(Menu, { label: 'Add a feeling', text: add('feeling'), items: Object.keys(FEELINGS).map(function (name) { return { name: name, onPick: function () { put(FEELINGS[name]); } }; }) }))),
       p.onStop ? h(Button, { icon: 'stop', onClick: p.onStop }, 'Stop')
         : h(Button, { variant: 'primary', disabled: !!p.hint, shortcut: /Mac|iP/.test(navigator.platform) ? '⌘ Return' : 'Ctrl+Enter', onClick: p.onGenerate }, p.samples > 1 ? 'Generate ' + p.samples + ' samples' : 'Generate')));
 }

@@ -17,6 +17,7 @@ import traceback
 from pathlib import Path
 
 TAKES = 3  # how often a part is spoken at most when its words are checked
+SOFTER = {"whisper": 0.6}  # every part is made equally loud, but a whisper that loud would be none
 
 
 def _claim_stdout():
@@ -102,6 +103,36 @@ def _set_voice(engine, model, wav: str, words: str) -> None:
     engine.set_voice(wav, words)
 
 
+def _act(engine, model, parts: list, request: dict, checker, report) -> tuple[list, int, list]:
+    """Speak every part with its feeling, by handing over the clip in which the voice has it.
+
+    What has the same feeling is spoken in one go, because every change of the clip takes a while. A model that
+    cannot copy a feeling is not given any, so it speaks every part with the voice as it is."""
+    from . import acting
+
+    clips = {"": (request["reference"], request["transcript"]), **request.get("feelings", {})}
+    feelings = [part.feeling if part.feeling in clips else "" for part in parts]
+    acted = {feeling: clips[feeling][0] for feeling in feelings if feeling}
+    acting.make(acted, request["reference"], engine.device, report)
+    spoken, takes, heard, done = [None] * len(parts), 0, [], 0
+    for feeling in dict.fromkeys(feelings):
+        places = [place for place, one in enumerate(feelings) if one == feeling]
+        _set_voice(engine, model, *clips[feeling])
+        words = [parts[place].words for place in places]
+        start, share = done / len(parts), len(places) / len(parts)
+        some, more, found = _say(
+            engine,
+            words,
+            request["language"],
+            checker,
+            lambda fraction, start=start, share=share: report(start + fraction * share),
+        )
+        for place, samples in zip(places, some):
+            spoken[place] = samples
+        takes, heard, done = takes + more, heard + found, done + len(places)
+    return spoken, takes, heard
+
+
 def _joined(pieces: list, spoken: list, rate: int, speed: float):
     """The spoken parts at the wanted speed, with their pauses between them. Empty when no part has any sound."""
     import numpy as np
@@ -114,7 +145,8 @@ def _joined(pieces: list, spoken: list, rate: int, speed: float):
     sounds, following = [], iter(parts)
     for piece in pieces:
         if piece.words:
-            sounds.append(next(following))
+            sound = next(following)
+            sounds.append(sound * SOFTER[piece.feeling] if piece.feeling in SOFTER else sound)
         sounds.append(np.zeros(int(rate * piece.pause), np.float32))
     return np.concatenate(sounds)
 
@@ -125,18 +157,17 @@ def speak(engine, model, request: dict, report) -> dict:
 
     language = request["language"]
     pieces = text.script(request["text"], model.chunk_chars, bangla.speakable if language == "bn" else str)
-    chunks = [piece.words for piece in pieces if piece.words]
-    if not chunks:
+    parts = [piece for piece in pieces if piece.words]
+    if not parts:
         raise ValueError("There is no text to speak.")
 
     started = time.perf_counter()
-    _set_voice(engine, model, request["reference"], request["transcript"])
     if hasattr(engine, "speed"):
         engine.speed = request["speed"]
     checker = None
     if request["check"] and listen.can_check(language):
         checker = listen.Checker(request["reference"], language)
-    spoken, takes, heard = _say(engine, chunks, language, checker, report)
+    spoken, takes, heard = _act(engine, model, parts, request, checker, report)
     samples = _joined(pieces, spoken, engine.rate, 1.0 if hasattr(engine, "speed") else request["speed"])
     if len(samples) == 0:
         raise ValueError("The model found nothing to say in this text.")
@@ -150,7 +181,7 @@ def speak(engine, model, request: dict, report) -> dict:
         "audio_seconds": len(samples) / engine.rate,
         "work_seconds": elapsed,
         "peak_mb": peak_memory_mb(),
-        "again": takes - len(chunks),
+        "again": takes - len(parts),
         "clear": 1 - sum(part.wrong for part in heard) / letters if letters else None,
     }
 
@@ -179,12 +210,12 @@ def main() -> None:
 
     last = 0.0
 
-    def report(fraction: float):
+    def report(fraction: float, learning: str = ""):
         nonlocal last
         now = time.monotonic()
-        if now - last > 0.1 or fraction >= 1:
+        if now - last > 0.1 or fraction >= 1 or learning:
             last = now
-            send("progress", fraction=fraction)
+            send("progress", fraction=fraction, learning=learning)
 
     for line in sys.stdin:
         if not line.strip():

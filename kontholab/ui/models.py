@@ -5,7 +5,7 @@ import shutil
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QWidget
 
-from .. import catalog, paths
+from .. import acting, catalog, paths
 from . import widgets
 from .options import Options
 from .processes import Downloader, Package, Runner
@@ -22,7 +22,8 @@ class Models(QObject):
         # Every model brings the small voice-match model along.
         check = catalog.files_of(catalog.SPEAKER_CHECK)
         self.packages = {model.id: Package(downloader, model.id, model.files + check) for model in self.all}
-        for package in self.packages.values():
+        self.acting = Package(downloader, "acting", acting.files())  # what a voice needs to have feelings
+        for package in (*self.packages.values(), self.acting):
             package.changed.connect(self.changed)
 
     def is_ready(self, model: catalog.Model) -> bool:

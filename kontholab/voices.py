@@ -38,6 +38,10 @@ class Voice:
         """The clip the models copy."""
         return self.cleaned if self.clean and self.cleaned.is_file() else self.original
 
+    def feeling(self, name: str) -> Path:
+        """Where the clip that shows a feeling is, once it is made: from `wav`, so each of those has its own."""
+        return self.folder / "feelings" / f"{name} from {self.wav.stem}.wav"
+
 
 def _clean(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()

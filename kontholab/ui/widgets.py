@@ -301,13 +301,15 @@ class Ringed:
 
 class Button(Ringed, QAbstractButton):
     """`kind` is "" (quiet), "primary", "link", "danger" or "option". `hint` is its key, in smaller letters;
-    a button that may shrink leaves it out when there is no room for it."""
+    a button that may shrink leaves it out when there is no room for it. One with a `short` name shrinks to that."""
 
     RADIUS = 10
 
-    def __init__(self, text: str, kind: str = "", icon: str = "", hint: str = "", large: bool = False):
+    def __init__(
+        self, text: str, kind: str = "", icon: str = "", hint: str = "", large: bool = False, short: str = ""
+    ):
         super().__init__()
-        self.kind, self.icon_name, self._hint = kind, icon, hint
+        self.kind, self.icon_name, self._hint, self._short = kind, icon, hint, short
         self.on_stage = False  # on the deep green field a quiet button takes its colour from there
         self._height = 44 if large else 32 if kind == "option" else 36
         self._side = 20 if large else 8 if kind == "link" else 14
@@ -315,7 +317,7 @@ class Button(Ringed, QAbstractButton):
         self.setCheckable(kind == "option")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum if short else QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
     def set_icon(self, icon: str) -> None:
         self.icon_name = icon
@@ -324,17 +326,17 @@ class Button(Ringed, QAbstractButton):
     def _font(self):
         return theme.font("name" if self.kind == "primary" else "label")
 
-    def _widths(self) -> tuple[float, float, float]:
+    def _widths(self, text: str) -> tuple[float, float, float]:
         """Of the icon, the words and the key, each with the space after it."""
-        words = QFontMetricsF(self._font()).horizontalAdvance(self.text())
+        words = QFontMetricsF(self._font()).horizontalAdvance(text)
         key = QFontMetricsF(theme.font("caption")).horizontalAdvance(self._hint)
         return 28 if self.icon_name else 0, words, key + 8 if self._hint else 0
 
     def sizeHint(self) -> QSize:
-        return QSize(round(sum(self._widths())) + 2 * self._side + 1, self._height)
+        return QSize(round(sum(self._widths(self.text()))) + 2 * self._side + 1, self._height)
 
     def minimumSizeHint(self) -> QSize:
-        return QSize(round(sum(self._widths()[:2])) + 2 * self._side + 1, self._height)
+        return QSize(round(sum(self._widths(self._short or self.text())[:2])) + 2 * self._side + 1, self._height)
 
     def _look(self, c: theme.Colours) -> tuple[str | None, str]:
         """What to fill it with, and the colour of its words."""
@@ -355,8 +357,10 @@ class Button(Ringed, QAbstractButton):
         ground, ink = self._look(c)
         if ground:
             theme.fill(painter, box, 7 if self.kind == "option" else self.RADIUS, ground)
-        icon, words, key = self._widths()
-        if self.width() < self.sizeHint().width():
+        small = self.width() < self.sizeHint().width()
+        text = self._short if small and self._short else self.text()
+        icon, words, key = self._widths(text)
+        if small:
             key = 0
         x = (self.width() - icon - words - key) / 2
         if icon:
@@ -364,7 +368,7 @@ class Button(Ringed, QAbstractButton):
         painter.setPen(ink)
         painter.setFont(self._font())
         middle = Qt.AlignmentFlag.AlignVCenter
-        painter.drawText(QRectF(x + icon, 0, words + 4, self.height()), middle, self.text())
+        painter.drawText(QRectF(x + icon, 0, words + 4, self.height()), middle, text)
         if key:
             painter.setOpacity(0.8)
             painter.setFont(theme.font("caption"))
@@ -573,23 +577,29 @@ class Segmented(QWidget):
         theme.fill(painter, QRectF(self.rect()), 10, theme.colours().raised)
 
 
-def more_button(name: str, actions: dict[str, Callable[[], None]]) -> IconButton:
-    """The … button: what can be done to one thing. The last action is the one that loses something."""
-    button = IconButton("more", name)
+def add_menu(button: QAbstractButton, actions: dict[str, Callable[[], None]], from_right: bool = False) -> QMenu:
+    """A list of things to do that opens below a button, in line with its left or its right side."""
     menu = QMenu(button)
-    menu.setProperty("tone", "bad")
     menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)  # for its round corners
     menu.setWindowFlag(Qt.WindowType.FramelessWindowHint)
     for title, action in actions.items():
         menu.addAction(title).triggered.connect(lambda _=False, action=action: action())
-    menu.setDefaultAction(menu.actions()[-1])
     button.menu = menu
 
     def open_menu():
-        corner = button.mapToGlobal(button.rect().bottomRight())
-        menu.popup(QPoint(corner.x() + 1 - menu.sizeHint().width(), corner.y() + 4))
+        corner = button.mapToGlobal(button.rect().bottomRight() if from_right else button.rect().bottomLeft())
+        menu.popup(QPoint(corner.x() + (1 - menu.sizeHint().width() if from_right else 0), corner.y() + 4))
 
     button.clicked.connect(open_menu)
+    return menu
+
+
+def more_button(name: str, actions: dict[str, Callable[[], None]]) -> IconButton:
+    """The … button: what can be done to one thing. The last action is the one that loses something."""
+    button = IconButton("more", name)
+    menu = add_menu(button, actions, from_right=True)
+    menu.setProperty("tone", "bad")
+    menu.setDefaultAction(menu.actions()[-1])
     return button
 
 

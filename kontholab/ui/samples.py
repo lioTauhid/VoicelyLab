@@ -10,6 +10,7 @@ from PySide6.QtCore import QEasingCurve, QVariantAnimation, Signal
 from PySide6.QtWidgets import QBoxLayout, QFileDialog, QFrame, QMessageBox, QWidget
 
 from .. import audio, catalog, results
+from ..text import without_marks
 from . import theme, widgets
 from .processes import Job
 from .widgets import (
@@ -129,7 +130,13 @@ class SampleRow(QWidget):
         self._bar.setRange(0, 0)  # it cannot tell how long this takes
         self._say("Loading the model…")
 
-    def working(self, fraction: float) -> None:
+    def working(self, fraction: float, learning: str) -> None:
+        """How much is spoken; or the feeling that this voice has not had before, which takes a moment once."""
+        if learning:
+            self._started = 0
+            self._bar.setRange(0, 0)  # it cannot tell how long this takes
+            self._say(f"Learning [{learning}], only this once…")
+            return
         now = time.monotonic()
         if self._started == 0:
             self._started = now
@@ -226,7 +233,7 @@ class SampleRow(QWidget):
         box.exec()
 
     def _save_as(self) -> None:
-        words = " ".join(re.sub(r"[^\w\s\u0980-\u09ff]", "", self._run.text).split()[:5])
+        words = " ".join(re.sub(r"[^\w\s\u0980-\u09ff]", "", without_marks(self._run.text)).split()[:5])
         suggestion = str(Path.home() / f"{self.name} - {words}.wav")
         target, _ = QFileDialog.getSaveFileName(self, "Save this sample", suggestion, "WAV (*.wav);;MP3 (*.mp3)")
         if not target:

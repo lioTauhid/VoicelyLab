@@ -27,7 +27,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .ib{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border:0;border-radius:var(--radius-md);background:none;color:var(--ink-muted);cursor:pointer}
 .ib:hover,.ib[aria-expanded=true]{background:var(--raised);color:var(--ink)}
 .ib.turn .ico{transform:rotate(180deg)}
-.menu{position:relative;display:inline-flex}
+.menu{position:relative;display:inline-flex}.menu.left .pop{left:0;right:auto}
 .pop{position:absolute;z-index:3;top:40px;right:0;display:grid;min-width:168px;padding:6px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);box-shadow:var(--shadow-pop)}
 .pop button{min-height:36px;padding:0 10px;border:0;border-radius:var(--radius-sm);background:none;font-weight:500;text-align:left;cursor:pointer}
 .pop button:hover,.pop button:focus-visible{background:var(--raised)}
@@ -101,7 +101,9 @@ textarea.grows{field-sizing:content;min-height:104px;max-height:160px}
 /* without room for its key the button shows only its words: the key wraps to a line that is cut off */
 .under .btn.primary{flex-wrap:wrap;height:36px;padding-block:8px;overflow:hidden}
 /* a narrow card: first the tools, then the button with the note beside it */
-@container (max-width:612px){.under .row{grid-column:1/-1;order:-1}.under .note{grid-column:1}}
+@container (max-width:680px){.under{grid-template-columns:minmax(0,1fr) auto}.under .row{grid-column:1/-1;order:-1}.under .note{grid-column:1}}
+.links{display:inline-flex}.links .w{display:inline-block;white-space:pre}.links .w::first-letter{text-transform:uppercase}
+@container (max-width:510px){.links .long{display:none}}
 .model{display:grid;gap:4px;padding:12px 0}.model .t-cap{padding-left:30px}.model .bar{margin-left:30px}
 .runs{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding-top:4px;scroll-margin-top:16px}
 .samples{container-type:inline-size}.runh{padding:12px 16px}.runh .ib+.ib{margin-left:-4px}.runh .ib:last-child{margin-right:-8px}

@@ -1,7 +1,21 @@
 import pytest
 
 from kontholab import bangla
-from kontholab.text import GAP, LONGEST_PAUSE, PARAGRAPH, PAUSE, guess_language, script, split_text
+from kontholab.feelings import FEELINGS, NORMAL
+from kontholab.text import (
+    GAP,
+    LONGEST_PAUSE,
+    PARAGRAPH,
+    PAUSE,
+    TURN,
+    feeling_after,
+    feelings_in,
+    guess_language,
+    marks_in,
+    script,
+    split_text,
+    without_marks,
+)
 
 
 @pytest.mark.parametrize(
@@ -86,3 +100,38 @@ def test_a_long_text_has_a_short_pause_between_its_pieces():
 
 def test_pause_marks_do_not_count_as_english():
     assert guess_language("হ্যাঁ [pause 1s] না [pause 1s] ও [pause 1s] আচ্ছা") == "bn"
+
+
+@pytest.mark.parametrize(
+    "written, spoken",
+    [
+        ("One. [sad] Two. [normal] Three.", [("One.", TURN, ""), ("Two.", TURN, "sad"), ("Three.", 0, "")]),
+        ("[Happy] One\n\ntwo [pause 1s] 3", [("One", PARAGRAPH, "happy"), ("two", 1, "happy"), ("3", 0, "happy")]),
+        ("One.\n\n[ angry ] 2! [sad]\n\n3", [("One.", PARAGRAPH, ""), ("2!", PARAGRAPH, "angry"), ("3", 0, "sad")]),
+        ("One [pause 2s] [whisper] [pause 1s] two", [("One", 3, ""), ("two", 0, "whisper")]),
+        ("[pause 1s] [sad] One [happy] ... [angry] two", [("", 1, ""), ("One...", TURN, "sad"), ("two", 0, "angry")]),
+        ("সবাই [sad] একা [normal]। আজ", [("সবাই", TURN, ""), ("একা।", TURN, "sad"), ("আজ", 0, "")]),
+        ("He said [angry] go! [normal], and.", [("He said", TURN, ""), ("go!", TURN, "angry"), ("and.", 0, "")]),
+        ("এক [দুঃখ] ২টা [স্বাভাবিক] তিন", [("এক", TURN, ""), ("দুইটা", TURN, "sad"), ("তিন", 0, "")]),
+        ("One [sad]", [("One", 0, "")]),
+        ("[sad] ... ", []),
+    ],
+)
+def test_feelings_in_a_text(written, spoken):
+    pieces = script(written, 180, bangla.speakable if "এক" in written else str)
+    assert [(piece.words, piece.pause, piece.feeling) for piece in pieces] == spoken
+    assert feelings_in(written) == list(dict.fromkeys(feeling for _, _, feeling in spoken if feeling))
+
+
+def test_every_way_to_write_a_feeling():
+    for feeling in FEELINGS.values():
+        for mark in (feeling.id, feeling.id.upper(), *feeling.marks):
+            assert feelings_in(f"One [{mark}] two") == [feeling.id] and feeling_after(f"One [{mark}] two") == feeling.id
+    assert all(feeling_after(f"[sad] One [{mark}]") == "" for mark in NORMAL)
+    assert feelings_in("One [laughing] two [sadness] three (sad) four sad") == []  # not ours: S2 Pro knows more
+
+
+def test_marks_are_neither_words_nor_english():
+    text = "[whisper] চুপ [pause 1s] [normal] কথা"
+    assert guess_language(text) == "bn" and without_marks(text).split() == ["চুপ", "কথা"]
+    assert sorted(text[start:end] for start, end in marks_in(text)) == ["[normal]", "[pause 1s]", "[whisper]"]

@@ -6,8 +6,9 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from kontholab import audio, catalog, finish, listen, paths, worker
+from kontholab import acting, audio, catalog, finish, listen, paths, worker
 from kontholab.listen import Heard
+from kontholab.text import PARAGRAPH, TURN
 
 
 @pytest.fixture
@@ -87,6 +88,69 @@ def test_a_model_with_its_own_speed_uses_that(tmp_path):
     request |= {"output": str(tmp_path / "x.wav"), "speed": 0.8}
     done = worker.speak(Reader(), catalog.model("openvoice"), request, lambda fraction: None)
     assert done["audio_seconds"] == pytest.approx(1.25, abs=0.05)  # and is not slowed down once more
+
+
+class Actor:
+    """Writes down everything it is asked. Its hum lasts as many tenths of a second as the clip's name has letters."""
+
+    rate, device = 24_000, "cpu"
+
+    def __init__(self):
+        self.asked = []
+
+    def set_voice(self, wav, transcript):
+        self.asked.append((wav, transcript))
+
+    def say(self, text, language, tick):
+        self.asked.append(text)
+        clip = [asked for asked in self.asked if isinstance(asked, tuple)][-1][0]
+        return (0.3 * np.sin(np.arange(2400 * len(clip)) * 0.05)).astype(np.float32)
+
+
+@pytest.fixture
+def act(tmp_path, monkeypatch):
+    monkeypatch.setattr(acting, "make", lambda feelings, *_: made.update(feelings))
+    made = {}
+
+    def act(text, **more):
+        made.clear()
+        engine, request = Actor(), {"text": text, "language": "en", "reference": "voice", "transcript": "its words"}
+        request |= {"check": False, "finish": False, "speed": 1.0, "output": str(tmp_path / "x.wav"), **more}
+        done = worker.speak(engine, catalog.model("pocket"), request, lambda fraction: None)
+        return engine.asked, done["audio_seconds"], sf.read(tmp_path / "x.wav")[0]
+
+    act.made = made
+    return act
+
+
+CLIPS = {"sad": ["a sad clip", "sad words"], "whisper": ["a whisper", "soft words"]}
+
+
+def test_every_feeling_is_spoken_from_its_own_clip(act):
+    text = "One. [sad] Two. [normal] Three. [whisper] Four. [sad] Five."
+    asked, seconds, sound = act(text, feelings=CLIPS)
+    assert act.made == {"sad": "a sad clip", "whisper": "a whisper"}
+    # The clip changes only once for each feeling. The parts still come in the order of the text.
+    calm, sad, soft = ("voice", "its words"), ("a sad clip", "sad words"), ("a whisper", "soft words")
+    assert asked == [calm, "One.", "Three.", sad, "Two.", "Five.", soft, "Four."]
+    assert seconds == pytest.approx(0.5 + 1.0 + 0.5 + 0.9 + 1.0 + 4 * TURN, abs=0.1)
+    spoken = audio._stretches(audio.frame_levels(sound, 24_000) > -40)
+    loud = [np.abs(sound[first * 480 : last * 480]).max() for first, last in spoken]
+    assert loud == pytest.approx([0.1414] * 3 + [0.1414 * worker.SOFTER["whisper"], 0.1414], rel=0.02)
+
+
+def test_without_the_clips_a_text_with_feelings_is_spoken_as_it_is(act):
+    asked, _, _ = act("One. [sad] Two. [normal] Three.")
+    assert asked == [("voice", "its words"), "One.", "Two.", "Three."]
+
+
+def test_a_text_without_feelings_never_touches_their_clips(act):
+    text = "One. [pause 1s] Two.\n\nThree [laughing] four."
+    plain, seconds, sound = act(text)
+    assert plain == [("voice", "its words"), "One.", "Two.", "Three [laughing] four."]
+    assert seconds == pytest.approx(3 * 0.5 + 1.0 + PARAGRAPH, abs=0.05)
+    asked, _, same = act(text, feelings=CLIPS)
+    assert asked == plain and np.array_equal(same, sound) and act.made == {}
 
 
 @pytest.mark.parametrize("model, seconds", [("omnivoice", 1.0), ("zonos3", 3.0)])

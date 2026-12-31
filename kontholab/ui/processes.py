@@ -48,14 +48,14 @@ def end_all(window: QObject) -> None:
 class Job:
     model: catalog.Model
     device: str
-    request: dict  # text, language, reference, transcript, output
+    request: dict  # text, language, reference, transcript, output; see kontholab.worker for the rest
 
 
 class Runner(QObject):
     """Works through a list of jobs with at most one model in memory."""
 
     loading = Signal(object)  # job
-    progress = Signal(object, float)  # job, 0..1
+    progress = Signal(object, float, str)  # job, 0..1, the feeling that the voice is learning first or ""
     done = Signal(object, dict)  # job, measurements
     failed = Signal(object, str, str)  # job, message, technical details
     finished = Signal()
@@ -111,7 +111,7 @@ class Runner(QObject):
         self._process.errorOccurred.connect(self._not_started)
 
     def _send(self) -> None:
-        self.progress.emit(self._job, 0.0)
+        self.progress.emit(self._job, 0.0, "")
         self._process.write((json.dumps(self._job.request) + "\n").encode())
 
     def _read(self) -> None:
@@ -122,7 +122,7 @@ class Runner(QObject):
                 self._loaded = (job.model.id, job.device)
                 self._send()
             elif event == "progress":
-                self.progress.emit(job, message["fraction"])
+                self.progress.emit(job, message["fraction"], message["learning"])
             elif event == "done":
                 self.done.emit(job, message)
                 if message["peak_mb"] > RELOAD_ABOVE_MB:

@@ -14,7 +14,7 @@ export interface CheckProps { checked: boolean; onChange?: (checked: boolean) =>
 export interface SegmentedProps { label: string; value: string; options: string[]; onChange?: (value: string) => void }
 export interface BadgeProps { tone?: 'good' | 'warn' | 'bad'; icon?: IconName; children: React.ReactNode }
 export interface ProgressProps { value: number; label: string }
-export interface MenuProps { label: string; items: { name: string; danger?: boolean; onPick?: () => void }[]; open?: boolean }
+export interface MenuProps { label: string; text?: React.ReactNode; items: { name: string; danger?: boolean; onPick?: () => void }[]; open?: boolean }
 export interface ConfirmProps { text: string; yes?: string; focus?: boolean; onYes?: () => void; onNo?: () => void }
 export interface VoiceStageProps { voice: Voice; clean: boolean; onClean: (on: boolean) => void; onWords: (words: string) => void; onNew: () => void }
 export interface ComposerProps { text: string; onText: (text: string) => void; lang: string | null; onLang: (lang: string | null) => void; speed: string; onSpeed: (speed: string) => void; samples: number; hint?: string; onGenerate: () => void; onStop?: (() => void) | null }
