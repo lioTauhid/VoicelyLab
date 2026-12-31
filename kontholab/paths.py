@@ -1,4 +1,4 @@
-"""Where the app keeps models, saved voices and results.
+"""Where the app keeps its runtime, models, saved voices and results.
 
 They live in the user's app-data folder rather than next to the code, so the project
 folder stays small and can be moved or copied. Set KONTHO_HOME to use another place.
@@ -30,6 +30,10 @@ def _sub(name: str) -> Path:
     path = data_dir() / name
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def runtime_dir() -> Path:
+    return data_dir() / "runtime"  # not made here: who starts the app from its source has none
 
 
 def models_dir() -> Path:

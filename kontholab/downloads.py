@@ -1,4 +1,4 @@
-"""Resumable, verified model downloads.
+"""Resumable, verified downloads.
 
 Model files are 200 MB to 2 GB. Each one is fetched in 8 MB pieces, finished pieces are
 remembered on disk, and the whole file is checked against its pinned SHA-256 before the
@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import requests
+from requests.adapters import HTTPAdapter
 
 PIECE = 8 * 1024 * 1024
 WORKERS = 16  # many connections: on a weak link each one is slow, together they are not
@@ -34,17 +35,19 @@ class DownloadError(Exception):
 
 @dataclass(frozen=True)
 class RemoteFile:
-    repo: str  # on Hugging Face, or the full address of one on GitHub
+    repo: str  # on Hugging Face, or the full address of one on GitHub or of another folder on the web
     revision: str
     path: str
     size: int
     sha256: str
-    folder: str  # folder inside the models directory
+    folder: str  # folder inside the models directory, or inside the one of the runtime
 
     @property
     def url(self) -> str:
-        if self.repo.startswith("https://"):  # a release on GitHub
+        if self.repo.startswith("https://github.com/"):
             return f"{self.repo}/releases/download/{self.revision}/{self.path}"
+        if self.repo.startswith("https://"):
+            return f"{self.repo}/{self.path}"
         return f"https://huggingface.co/{self.repo}/resolve/{self.revision}/{self.path}"
 
     def local(self, root: Path) -> Path:
@@ -57,6 +60,11 @@ class RemoteFile:
 
 def missing(files: Iterable[RemoteFile], root: Path) -> list[RemoteFile]:
     return [f for f in files if not f.present(root)]
+
+
+def left(files: Iterable[RemoteFile], root: Path) -> int:
+    """How many bytes are still to come. Pieces that arrived before a download was stopped do not come again."""
+    return sum(file.size - _FileJob(file, root, make=False).bytes_done() for file in missing(files, root))
 
 
 def _sha256(path: Path, stop: threading.Event) -> str:
@@ -72,7 +80,7 @@ def _sha256(path: Path, stop: threading.Event) -> str:
 class _FileJob:
     """One file: which pieces are done, and how to fetch the rest."""
 
-    def __init__(self, file: RemoteFile, root: Path):
+    def __init__(self, file: RemoteFile, root: Path, make: bool = True):
         self.file = file
         self.target = file.local(root)
         self.part = self.target.with_name(self.target.name + ".part")
@@ -80,10 +88,10 @@ class _FileJob:
         self.lock = threading.Lock()
         self.count = max(1, -(-file.size // PIECE))
         self.done: set[int] = set()
-        self.target.parent.mkdir(parents=True, exist_ok=True)
         if self.part.exists() and self.part.stat().st_size == file.size and self.ledger.exists():
             self.done = {int(n) for n in self.ledger.read_text().split() if int(n) < self.count}
-        else:
+        elif make:
+            self.target.parent.mkdir(parents=True, exist_ok=True)
             self.ledger.unlink(missing_ok=True)
             with open(self.part, "wb") as handle:
                 handle.truncate(file.size)
@@ -165,7 +173,8 @@ def download(
     free = shutil.disk_usage(root).free
     if free < total - done + SPARE_DISK:
         raise DownloadError(
-            f"Not enough disk space: this needs {(total - done) / 1e9:.1f} GB and {free / 1e9:.1f} GB is free."
+            f"Not enough disk space: this needs {(total - done + SPARE_DISK) / 1e9:.1f} GB "
+            f"and {free / 1e9:.1f} GB is free."
         )
 
     lock = threading.Lock()
@@ -183,6 +192,7 @@ def download(
 
     on_progress(done, total)
     with requests.Session() as session, ThreadPoolExecutor(WORKERS) as pool:
+        session.mount("https://", HTTPAdapter(pool_maxsize=WORKERS))  # each keeps its connection for the next piece
         for job in jobs:
             todo_pieces = [i for i in range(job.count) if i not in job.done]
             futures = [pool.submit(job.fetch, i, session, stop, add) for i in todo_pieces]

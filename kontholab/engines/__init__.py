@@ -22,5 +22,9 @@ _MODULES = {
 }
 
 
+def module(model_id: str):
+    return importlib.import_module(f".{_MODULES[model_id]}", __name__)
+
+
 def create(model_id: str, device: str):
-    return importlib.import_module(f".{_MODULES[model_id]}", __name__).Engine(device)
+    return module(model_id).Engine(device)

@@ -3,7 +3,7 @@
 import ctypes
 import sys
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QWidget
 
@@ -165,4 +165,5 @@ class Window(QMainWindow):
         self.runner.unload()
         processes.end_all(self)
         event.accept()
-        QApplication.quit()
+        # Not at once: when ⌘Q is what closes it, a Mac would end the app here, before its settings are saved.
+        QTimer.singleShot(0, QApplication.quit)

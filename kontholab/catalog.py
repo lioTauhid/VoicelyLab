@@ -63,6 +63,11 @@ class Model:
         return [f for package in self.packages for f in files_of(package)]
 
     @property
+    def download(self) -> list[RemoteFile]:
+        """Every model brings the small one along that tells how alike a voice is."""
+        return self.files + files_of(SPEAKER_CHECK)
+
+    @property
     def downloadable(self) -> bool:
         return all(file.repo for file in self.files)
 
@@ -242,6 +247,11 @@ def model(model_id: str) -> Model:
 def offered() -> list[Model]:
     """The models that can be downloaded, and those that cannot but are on this computer already."""
     return [m for m in MODELS if m.downloadable or not downloads.missing(m.files, paths.models_dir())]
+
+
+def ready() -> bool:
+    """Whether there is any model that can speak."""
+    return any(not downloads.missing(m.download, paths.models_dir()) for m in MODELS)
 
 
 def names(models: Iterable[Model]) -> str:

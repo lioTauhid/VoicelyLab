@@ -9,7 +9,7 @@ import soundfile as sf
 from PySide6.QtCore import QMimeData, QPoint, QPointF, QProcess, QRect, Qt, QUrl
 from PySide6.QtGui import QDropEvent, QFontMetricsF, QPainterPath, QTextCursor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QScrollArea
+from PySide6.QtWidgets import QApplication, QScrollArea
 
 from kontholab import audio, catalog, downloads, paths, results, voices
 from kontholab.ui.samples import SampleRow
@@ -619,7 +619,7 @@ def test_a_voice_deleted_while_it_is_cleaned(window, noisy_clip, until, add):
 def test_the_cleaner_is_downloaded_when_first_wanted(window, noisy_clip, until, monkeypatch, add):
     library, stage, started = window.library, window.clone.stage, []
     monkeypatch.setattr(downloads, "missing", lambda files, root: files)
-    monkeypatch.setattr(window.downloader, "start", lambda item, files: started.append((item, len(files))))
+    monkeypatch.setattr(window.downloader, "start", lambda item, files, root: started.append((item, len(files))))
     voice = add(noisy_clip, wait=False)
     assert not library.is_cleaning(voice) and stage.clean.note == "11 MB download"
     stage.clean.click()
@@ -632,7 +632,7 @@ def test_the_cleaner_is_downloaded_when_first_wanted(window, noisy_clip, until, 
 
 def test_a_download_that_fails_is_explained_where_it_was_asked_for(window, noisy_clip, monkeypatch, add):
     monkeypatch.setattr(downloads, "missing", lambda files, root: files)
-    monkeypatch.setattr(window.downloader, "start", lambda item, files: None)
+    monkeypatch.setattr(window.downloader, "start", lambda item, files, root: None)
     voice, stage = add(noisy_clip, wait=False), window.clone.stage
     stage.clean.click()
     window.downloader.failed.emit("cleaner", "The connection kept failing.")
@@ -748,7 +748,7 @@ def test_text_has_a_limit_and_one_line_height(window):
 
 def test_checking_the_words_waits_for_its_files(window, monkeypatch):
     started, check = [], window.clone.check
-    monkeypatch.setattr(window.downloader, "start", lambda item, files: started.append(item))
+    monkeypatch.setattr(window.downloader, "start", lambda item, files, root: started.append(item))
     monkeypatch.setattr(downloads, "missing", lambda files, root: list(files))
     check.refresh()
     assert not check.box.isChecked() and "MB download" in check.note.text()
@@ -786,7 +786,8 @@ def on_disk(monkeypatch, home):
 def test_downloading_a_model(window, on_disk, monkeypatch):
     started, state = [], {}
 
-    def start(item, files):
+    def start(item, files, root):
+        assert root == paths.models_dir()
         started.append(item)
         state[item] = "waiting"
 
@@ -978,7 +979,11 @@ def test_what_feelings_need_is_downloaded_from_their_menu(window, clip, add, mon
     clone.feelings.aboutToShow.emit()
     assert clone.generate.isEnabled() and not clone.fetch.isVisible()
     monkeypatch.setattr(downloads, "missing", lambda files, root: [f for f in files if f.path == "s3gen.safetensors"])
-    monkeypatch.setattr(window.downloader, "start", lambda item, files: wanted.append((item, [f.path for f in files])))
+
+    def start(item, files, root):
+        wanted.append((item, [file.path for file in files]))
+
+    monkeypatch.setattr(window.downloader, "start", start)
     window.downloader.changed.emit("")
     assert not clone.generate.isEnabled()
     assert clone.hint.text() == "Feelings need a download of 1.1 GB first. Start it under Add a feeling."
@@ -1347,6 +1352,14 @@ def test_closing_the_window_ends_what_still_runs(window, noisy_clip, add):
     window.close()
     assert all(process.state() == ended for process in running)
     assert voices.load_all()[0].wav.name == "reference.wav"
+
+
+def test_the_app_ends_only_after_the_window_has_closed(window, until, monkeypatch):
+    asked = []
+    monkeypatch.setattr(QApplication, "quit", lambda: asked.append(True))
+    window.close()
+    assert not asked  # ⌘Q closes the window as well, and a second one inside it ends the app before all is saved
+    until(lambda: asked)
 
 
 def test_speed_and_pauses(window, clip, until, add):

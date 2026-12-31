@@ -1,6 +1,7 @@
 """Everything that runs outside the window: models, listening tools and downloads."""
 
 import json
+import os
 import sys
 import threading
 import time
@@ -11,7 +12,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
-from .. import catalog, downloads, paths
+from .. import catalog, downloads, paths, runtime
 
 UNLOAD_AFTER_MINUTES = 5
 RELOAD_ABOVE_MB = 10_000  # on the Apple GPU, Chatterbox keeps about 150 MB more after every clip
@@ -23,7 +24,8 @@ def _start(parent: QObject, module: str, *arguments: str, log: str) -> QProcess:
         program = str(Path(program).with_name("python.exe"))
     environment = QProcessEnvironment.systemEnvironment()
     environment.insert("PYTHONUTF8", "1")
-    environment.insert("PYTHONPATH", str(paths.PROJECT_ROOT))
+    places = [paths.PROJECT_ROOT, *([runtime.folder()] if runtime.used() else [])]
+    environment.insert("PYTHONPATH", os.pathsep.join(map(str, places)))
     process = QProcess(parent)
     process.setProcessEnvironment(environment)
     process.setStandardErrorFile(str(paths.logs_dir() / f"{log}.log"))
@@ -181,7 +183,7 @@ class Downloader(QObject):
 
     def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
-        self._queue: deque[tuple[str, list[downloads.RemoteFile]]] = deque()
+        self._queue: deque[tuple[str, list[downloads.RemoteFile], Path]] = deque()
         self._current: str | None = None
         self._stop = threading.Event()
         self._ended.connect(self._finish)
@@ -189,11 +191,11 @@ class Downloader(QObject):
     def state(self, item: str) -> str:
         if item == self._current:
             return "downloading"
-        return "waiting" if any(item == name for name, _ in self._queue) else ""
+        return "waiting" if any(item == name for name, *_ in self._queue) else ""
 
-    def start(self, item: str, files: list[downloads.RemoteFile]) -> None:
+    def start(self, item: str, files: list[downloads.RemoteFile], root: Path) -> None:
         if not self.state(item):
-            self._queue.append((item, files))
+            self._queue.append((item, files, root))
             self._next()
             self.changed.emit(item)
 
@@ -209,17 +211,15 @@ class Downloader(QObject):
 
     def _next(self) -> None:
         if self._current is None and self._queue:
-            self._current, files = self._queue.popleft()
+            self._current, files, root = self._queue.popleft()
             self._stop = threading.Event()
-            threading.Thread(target=self._work, args=(self._current, files, self._stop), daemon=True).start()
+            threading.Thread(target=self._work, args=(self._current, files, root, self._stop), daemon=True).start()
 
-    def _work(self, item: str, files: list[downloads.RemoteFile], stop: threading.Event) -> None:
+    def _work(self, item: str, files: list[downloads.RemoteFile], root: Path, stop: threading.Event) -> None:
         message = ""
         try:
             # Sizes go over 2 GB, so they travel as floats: a Qt int would overflow.
-            downloads.download(
-                files, paths.models_dir(), lambda done, total: self.progress.emit(item, done, total), stop
-            )
+            downloads.download(files, root, lambda done, total: self.progress.emit(item, done, total), stop)
         except downloads.Cancelled:
             message = "cancelled"
         except downloads.DownloadError as error:
@@ -245,9 +245,12 @@ class Package(QObject):
     arrived = Signal()
     failed = Signal(str)  # message for the user
 
-    def __init__(self, downloader: Downloader, item: str, files: list[downloads.RemoteFile]):
+    def __init__(
+        self, downloader: Downloader, item: str, files: list[downloads.RemoteFile], root: Path | None = None
+    ):
         super().__init__(downloader)
         self.item, self.files, self.problem = item, files, ""
+        self.root = root or paths.models_dir()
         self.done = self.total = 0.0  # bytes, while downloading
         self._start: tuple[float, float] | None = None  # when this download went on, and from how many bytes
         self._downloader = downloader
@@ -259,7 +262,16 @@ class Package(QObject):
     @property
     def missing(self) -> int:
         """How many bytes are not on this computer yet."""
-        return sum(file.size for file in downloads.missing(self.files, paths.models_dir()))
+        return sum(file.size for file in downloads.missing(self.files, self.root))
+
+    @property
+    def left(self) -> int:
+        """The same without the pieces of a file that is not complete yet."""
+        return downloads.left(self.files, self.root)
+
+    @property
+    def complete(self) -> bool:
+        return not self.state and not self.missing
 
     @property
     def state(self) -> str:
@@ -292,7 +304,7 @@ class Package(QObject):
 
     def fetch(self) -> None:
         self.problem, self.done, self.total, self._start = "", 0.0, 0.0, None
-        self._downloader.start(self.item, self.files)
+        self._downloader.start(self.item, self.files, self.root)
 
     def cancel(self) -> None:
         self._downloader.cancel(self.item)
@@ -313,3 +325,76 @@ class Package(QObject):
             self.problem = message
             self.failed.emit(message)
             self.changed.emit()
+
+
+class Runtime(Package):
+    """The libraries that every model runs on, see kontholab/runtime.py. Once they have arrived, a process of its
+    own unpacks them and tries them out, and only then are they complete."""
+
+    def __init__(self, downloader: Downloader):
+        self.libraries = runtime.missing()
+        super().__init__(downloader, "runtime", [one.wheel for one in self.libraries], paths.runtime_dir())
+        self.step, self.installed = "", 0.0  # "unpacking" or "trying", and how much of that is done
+        self.remedy = ""  # after a problem: where to get what is missing on this computer
+        self._ready = runtime.ready()
+        self._wanted = False
+        self._process: QProcess | None = None
+
+    @property
+    def complete(self) -> bool:
+        return self._ready
+
+    @property
+    def state(self) -> str:
+        """Also "installing"."""
+        return "installing" if self._process is not None else super().state
+
+    def fetch(self) -> None:
+        self.step, self.installed, self.remedy, self._wanted = "", 0.0, "", True
+        super().fetch()
+
+    def cancel(self) -> None:
+        self._wanted = False
+        process, self._process = self._process, None
+        if process is not None:
+            _discard(process)
+            self._look_again()
+        super().cancel()
+
+    def _on_done(self, item: str) -> None:
+        if item == self.item and self._wanted:  # it can be stopped in the moment when the last piece arrives
+            self._process = _start(self, "kontholab.runtime", log="runtime")
+            self._process.readyReadStandardOutput.connect(self._read)
+            self._process.finished.connect(self._ended)
+            self._process.errorOccurred.connect(self._not_started)
+        self.changed.emit()
+
+    def _read(self) -> None:
+        while self._process.canReadLine():
+            message = json.loads(bytes(self._process.readLine().data()))
+            if message["event"] == "progress":
+                self.step, self.installed = message["step"], message["share"]
+                self.changed.emit()
+            elif message["event"] == "failed":
+                self.problem, self.remedy = message["message"], message["remedy"]
+
+    def _ended(self, *_) -> None:
+        self._read()
+        self._process.deleteLater()
+        self._process = None
+        self._look_again()
+        if self._ready:
+            self.arrived.emit()
+        else:
+            self.problem = self.problem or "The runtime stopped while it was tried out. Try again."
+            self.failed.emit(self.problem)
+        self.changed.emit()
+
+    def _not_started(self, error) -> None:
+        if error == QProcess.ProcessError.FailedToStart:
+            self._ended()
+
+    def _look_again(self) -> None:
+        """What is unpacked needs no download any more."""
+        self.libraries, self._ready = runtime.missing(), runtime.ready()
+        self.files = [one.wheel for one in self.libraries]

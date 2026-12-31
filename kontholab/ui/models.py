@@ -19,9 +19,7 @@ class Models(QObject):
         super().__init__(downloader.parent())
         self._runner, self._options = runner, options
         self.all = catalog.offered()
-        # Every model brings the small voice-match model along.
-        check = catalog.files_of(catalog.SPEAKER_CHECK)
-        self.packages = {model.id: Package(downloader, model.id, model.files + check) for model in self.all}
+        self.packages = {model.id: Package(downloader, model.id, model.download) for model in self.all}
         self.acting = Package(downloader, "acting", acting.files())  # what a voice needs to have feelings
         for package in (*self.packages.values(), self.acting):
             package.changed.connect(self.changed)

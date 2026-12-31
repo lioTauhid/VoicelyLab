@@ -10,7 +10,7 @@ def main() -> int:
     from PySide6.QtWidgets import QApplication, QMessageBox
 
     from . import APP_NAME, paths
-    from .ui import theme
+    from .ui import setup_screen, theme
     from .ui.window import Window
 
     # Without a terminal there is nowhere to print to, so unexpected errors go to a file.
@@ -32,8 +32,19 @@ def main() -> int:
         return 0
 
     app.styleHints().colorSchemeChanged.connect(lambda _: theme.apply(app))
-    window = Window()
-    window.show()
+    window = None
+
+    def open_window() -> None:
+        nonlocal window
+        window = Window()
+        window.show()
+
+    if setup_screen.needed():
+        setup = setup_screen.Setup()
+        setup.done.connect(open_window)
+        setup.show()
+    else:
+        open_window()
     return app.exec()
 
 

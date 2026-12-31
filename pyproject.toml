@@ -4,8 +4,7 @@ version = "0.1.0"
 description = "Desktop app for trying open-source voice cloning models on an ordinary CPU"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-dependencies = [
-    # --- desktop app ---
+dependencies = [  # what the window needs; this is all that comes with the app
     "pyside6-essentials==6.12.1",
     "numpy>=2",
     "soundfile>=0.13",
@@ -13,8 +12,13 @@ dependencies = [
     "sounddevice>=0.5",
     "av>=14",              # reads m4a/aac/mp4, which libsndfile cannot
     "psutil>=6",
-    "requests>=2.32",      # model downloads
-    # --- voice models ---
+    "requests>=2.32",      # downloads
+]
+
+[dependency-groups]
+# What only the voice models need. It is too big to come with the app, which downloads it at its first start
+# (kontholab/runtime.py). After a change here or in uv.lock, run packaging/pin_runtime.py.
+runtime = [
     "sherpa-onnx==2.0.4",  # Pocket TTS, speaker match, transcription
     "torch==2.8.0",
     "torchaudio==2.8.0",
@@ -22,11 +26,10 @@ dependencies = [
     "chatterbox-tts==0.1.7",
     "setuptools<81",       # resemble-perth still imports pkg_resources
 ]
-
-[dependency-groups]
 dev = ["pytest>=8"]
 
 [tool.uv]
+default-groups = ["dev", "runtime"]  # for work on the app itself: everything is in .venv, and nothing is downloaded
 package = false
 python-preference = "only-managed"  # the same Python everywhere, whatever else is installed
 compile-bytecode = true             # a slower install, but the first start does not take a minute

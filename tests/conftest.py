@@ -1,5 +1,7 @@
+import hashlib
 import os
 import time
+import zipfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -25,6 +27,29 @@ def speech():
         tone = sum(np.sin(2 * np.pi * 140 * k * t) / k for k in range(1, 12))
         envelope = np.clip(np.sin(2 * np.pi * 2.3 * t) + 0.35, 0, 1)
         return (level * tone * envelope / 2 + np.random.default_rng(1).normal(0, noise, len(t))).astype(np.float32)
+
+    return make
+
+
+@pytest.fixture
+def wheel():
+    """A small library for the runtime, as if it had just been downloaded."""
+    from kontholab import paths, runtime
+
+    def make(name: str, version: str, files: dict[str, str]) -> runtime.Library:
+        about = f"{name}-{version}.dist-info"
+        files = files | {f"{about}/METADATA": f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"}
+        files[f"{about}/RECORD"] = "".join(f"{file},,\n" for file in (*files, f"{about}/RECORD"))
+        target = paths.runtime_dir() / "wheels" / f"{name}-{version}-py3-none-any.whl"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(target, "w") as archive:
+            for file, text in files.items():
+                entry = zipfile.ZipInfo(file)
+                entry.external_attr = (0o755 if file.endswith("tool") else 0o644) << 16
+                archive.writestr(entry, text)
+        data, unpacked = target.read_bytes(), sum(map(len, files.values()))
+        url = f"https://files.example/{target.name}"
+        return runtime.Library(name, version, url, len(data), hashlib.sha256(data).hexdigest(), unpacked)
 
     return make
 

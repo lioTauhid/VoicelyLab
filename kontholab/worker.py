@@ -20,7 +20,7 @@ TAKES = 3  # how often a part is spoken at most when its words are checked
 SOFTER = {"whisper": 0.6}  # every part is made equally loud, but a whisper that loud would be none
 
 
-def _claim_stdout():
+def claim_stdout():
     """Keep the real stdout for our messages; send everything libraries print to stderr."""
     channel = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
     os.dup2(2, 1)
@@ -187,7 +187,7 @@ def speak(engine, model, request: dict, report) -> dict:
 
 
 def main() -> None:
-    channel = _claim_stdout()
+    channel = claim_stdout()
 
     def send(event: str, **data):
         channel.write(json.dumps({"event": event, **data}) + "\n")
