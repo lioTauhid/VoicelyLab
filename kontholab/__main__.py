@@ -5,6 +5,11 @@ import sys
 
 
 def main() -> int:
+    if "--self-check" in sys.argv[1:]:
+        from . import selfcheck
+
+        return selfcheck.main()
+
     from PySide6.QtCore import QLockFile
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication, QMessageBox
@@ -19,6 +24,7 @@ def main() -> int:
 
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
+    app.setDesktopFileName(APP_NAME.lower())  # by this, Linux finds the app's icon
     app.setStyle("Fusion")
     icon = paths.PROJECT_ROOT / "kontholab" / "ui" / "icon.png"
     if sys.platform != "darwin":  # a Mac takes the icon from the app bundle

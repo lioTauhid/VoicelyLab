@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>VoicelyLab</title>
+  <defs>
+    <linearGradient id="tile" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0f5f49"/>
+      <stop offset="1" stop-color="#042017"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="400" cy="240" r="600" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2fe6b6" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#2fe6b6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="letter" x1="512" y1="258" x2="512" y2="772" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#c4f5e5"/>
+    </linearGradient>
+    <linearGradient id="sound" x1="512" y1="258" x2="512" y2="772" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3df2c4"/>
+      <stop offset="1" stop-color="#00b88c"/>
+    </linearGradient>
+  </defs>
+
+  <!-- the tile: Apple's 824 px rounded square on a 1024 px canvas -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#tile)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#glow)"/>
+
+  <!-- a V: its first arm is written, its second is heard -->
+  <path d="M290 318 L478 712" stroke="url(#letter)" stroke-width="120" stroke-linecap="round" fill="none"/>
+  <g fill="url(#sound)">
+    <rect x="551" y="540" width="66" height="232" rx="33"/>
+    <rect x="639" y="400" width="66" height="272" rx="33"/>
+    <rect x="727" y="258" width="66" height="274" rx="33"/>
+  </g>
+</svg>

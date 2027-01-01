@@ -50,11 +50,10 @@ var ICONS = {
 function Icon(p) {
   return h('svg.ico', { width: p.size || 20, height: p.size || 20, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, dangerouslySetInnerHTML: { __html: ICONS[p.name] } });
 }
+/** The app icon, as in kontholab/ui/icon.svg, without the empty edge around it. */
+var MARK = '<defs><linearGradient id="vl-tile" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0f5f49"/><stop offset="1" stop-color="#042017"/></linearGradient><radialGradient id="vl-glow" cx="400" cy="240" r="600" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2fe6b6" stop-opacity="0.34"/><stop offset="1" stop-color="#2fe6b6" stop-opacity="0"/></radialGradient><linearGradient id="vl-letter" x1="512" y1="258" x2="512" y2="772" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c4f5e5"/></linearGradient><linearGradient id="vl-sound" x1="512" y1="258" x2="512" y2="772" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3df2c4"/><stop offset="1" stop-color="#00b88c"/></linearGradient></defs><rect x="100" y="100" width="824" height="824" rx="186" fill="url(#vl-tile)"/><rect x="100" y="100" width="824" height="824" rx="186" fill="url(#vl-glow)"/><path d="M290 318 L478 712" stroke="url(#vl-letter)" stroke-width="120" stroke-linecap="round" fill="none"/><g fill="url(#vl-sound)"><rect x="551" y="540" width="66" height="232" rx="33"/><rect x="639" y="400" width="66" height="272" rx="33"/><rect x="727" y="258" width="66" height="274" rx="33"/></g>';
 function Mark(p) {
-  var b = [[232, 418, 188], [336, 322, 380], [440, 386, 252], [544, 274, 476], [648, 370, 284], [752, 450, 124]];
-  return h('svg', { width: p.size, height: p.size, viewBox: '100 100 824 824', 'aria-hidden': true }, h('rect', { x: 100, y: 100, width: 824, height: 824, rx: 186, fill: '#0b6b4f' }),
-    b.map(function (r, i) { return h('rect', { key: 'c' + i, x: r[0] + 52, y: r[1] + 40, width: 48, height: r[2], rx: 24, fill: '#5cc9a4' }); }),
-    b.map(function (r, i) { return h('rect', { key: 'v' + i, x: r[0], y: r[1], width: 48, height: r[2], rx: 24, fill: '#fff' }); }));
+  return h('svg', { width: p.size, height: p.size, viewBox: '100 100 824 824', 'aria-hidden': true, dangerouslySetInnerHTML: { __html: MARK } });
 }
 
 /* ---------- controls ---------- */

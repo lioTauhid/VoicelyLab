@@ -28,7 +28,7 @@ fi
 
 app=$(ls -d ./*.app 2>/dev/null | head -1)
 if [ -z "$app" ]; then
-    packaging/build_mac_app.sh || exit 1
+    .venv/bin/python packaging/build_app.py --in-place || exit 1
     app=$(ls -d ./*.app | head -1)
 fi
 # A copied or downloaded folder is marked as "from the internet", which blocks the app.

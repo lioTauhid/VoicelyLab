@@ -1,0 +1,4 @@
+# What bash and make read keeps Unix line ends, on Windows too: MSYS2's bash stops at a carriage return.
+*.sh      text eol=lf
+*.command text eol=lf
+Makefile  text eol=lf

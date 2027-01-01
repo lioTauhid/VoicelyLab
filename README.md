@@ -201,13 +201,62 @@ VoiceStudio-র কোড নেওয়া হয়নি, কারণ ত�
 `.venv` ফোল্ডার বাদে পুরো প্রজেক্ট ফোল্ডার কপি করে ওপরের টেবিল অনুযায়ী চালু করুন।
 মডেল আবার ডাউনলোড না করতে চাইলে নিচের `models` ফোল্ডারটাও ওই কম্পিউটারের একই জায়গায় কপি করুন।
 
-### শুধু অ্যাপটা দেওয়া (Mac)
+## প্যাকেজ বানানো
 
-`packaging/build_mac_app.sh --standalone` চালালে `dist` ফোল্ডারে `VoicelyLab.app` (205 MB) আর তার `.zip` (77 MB) তৈরি হয়। ভেতরে থাকে অ্যাপের সোর্স, Python আর জানালার লাইব্রেরি। রানটাইম আর মডেল থাকে না, সেগুলো প্রথমবার খুললে নামে। যাঁকে দেবেন তাঁর Mac-এ আলাদা করে কিছু ইনস্টল করতে হয় না।
+সব কাজ `Makefile`-এ। শুধু `make` লিখলে তালিকা দেখা যায়। আগে থেকে লাগে শুধু [uv](https://docs.astral.sh/uv/), ঠিক Python-টা সে নিজেই আনে।
 
-অ্যাপটা Apple-এর কাছে যাচাই করানো (notarised) নয়, তাই অন্য Mac প্রথমবার এটা খুলতে দেয় না। তখন System Settings › Privacy & Security-তে গিয়ে নিচের দিকে **Open Anyway** চাপতে হয়। এই ধাপটা না চাইলে Apple-এর Developer অ্যাকাউন্ট দিয়ে অ্যাপটা সই করাতে হবে।
+| কমান্ড | কী করে |
+|---|---|
+| `make install` | কোড নিয়ে কাজ করার `.venv` বানায়, মডেলের লাইব্রেরি সহ |
+| `make run` | সোর্স থেকে অ্যাপ চালায় |
+| `make test` | সব টেস্ট চালায় |
+| `make app` | শুধু অ্যাপটা বানায়, `dist` ফোল্ডারে |
+| `make package` | রিলিজের সবকিছু: অ্যাপ আর তার ইনস্টলার |
+| `make icons` | `kontholab/ui/icon.svg` বদলানোর পর সব সাইজের আইকন আবার আঁকে (Mac-এ) |
+| `make pins` | মডেলের লাইব্রেরি বদলানোর পর তার তালিকা আবার লেখে |
+| `make clean` | `build` আর `dist` মোছে |
 
-Windows-এর জন্য এমন আলাদা অ্যাপ এখনো নেই, সেখানে প্রজেক্ট ফোল্ডার আর `run-windows.bat` লাগে।
+### কোন সিস্টেমে কী তৈরি হয়
+
+এক সিস্টেমের প্যাকেজ অন্য সিস্টেমে বানানো যায় না, তাই যেটার জন্য দরকার সেখানেই `make package` চালান।
+
+| সিস্টেম | `dist`-এ যা আসে | আগে যা লাগে |
+|---|---|---|
+| Mac (M series) | `VoicelyLab.app`, `VoicelyLab-<version>-macos-arm64.dmg` (80 MB) | `xcode-select --install` |
+| Windows 10/11 (64-bit) | `VoicelyLab-<version>-windows-x64-setup.exe`, একই অ্যাপের `.zip` | MSYS2, Inno Setup |
+| Linux (x86-64) | `voicelylab_<version>_amd64.deb`, একই অ্যাপের `.tar.gz` | `.deb`-এর জন্য `dpkg-deb` (Debian, Ubuntu-তে থাকেই) |
+
+Windows-এ `make` চালাতে হয় [MSYS2](https://www.msys2.org)-র *UCRT64* শেলে:
+
+```bash
+winget install JRSoftware.InnoSetup.7                       # PowerShell-এ, একবার
+pacman -S --needed make mingw-w64-ucrt-x86_64-gcc           # MSYS2 UCRT64-তে, একবার
+make package
+```
+
+অ্যাপের ভেতরে থাকে অ্যাপের সোর্স, পুরো Python আর জানালার লাইব্রেরি। রানটাইম আর মডেল থাকে না, সেগুলো প্রথমবার খুললে নামে। যাঁকে দেবেন তাঁর কম্পিউটারে আলাদা করে কিছু ইনস্টল করতে হয় না। নামানো লাইব্রেরিগুলো সাধারণ Python লাইব্রেরি, চলতে পুরো একটা Python লাগে। তাই অ্যাপটা Nuitka বা PyInstaller দিয়ে এক ফাইলে কম্পাইল করা হয় না।
+
+প্যাকেজ করার আগে বানানো অ্যাপটা নিজেকে পরীক্ষা করে (`VoicelyLab --self-check`): সব অংশ লোড হয় কি না, জানালা, হরফ, শব্দ, নিরাপদ ডাউনলোড আর মডেলের প্রসেস চলে কি না। কিছু না চললে বিল্ড থেমে কারণ বলে।
+
+ভার্সন লেখা থাকে দুই জায়গায়: `pyproject.toml` আর `kontholab/__init__.py`। দুটো না মিললে বিল্ড থেমে যায়।
+
+**এখন পর্যন্ত প্যাকেজ বানিয়ে চালানো হয়েছে শুধু Mac-এ।** Windows আর Linux-এর বিল্ড লেখা আছে, কিন্তু ওই সিস্টেমে এখনো চালানো হয়নি।
+
+### GitHub-এ বানানো
+
+নিজের কাছে Windows বা Linux না থাকলে GitHub দিয়ে বানানো যায়: রিপোজিটরির **Actions › Build apps › Run workflow**। তৈরি ফাইলগুলো ওই পাতাতেই পাওয়া যায়। এটা শুধু হাতে চালালে চলে, push করলে চলে না, কারণ Actions-এর সময়ের খরচ আছে।
+
+### Mac-এ সই
+
+macOS মাইক্রোফোনের অনুমতি অ্যাপের সই দিয়ে মনে রাখে। নিজের একটা চাবি ছাড়া প্রতিটা বিল্ড macOS-এর কাছে আলাদা অ্যাপ, তাই প্রতি আপডেটে আবার অনুমতি দিতে হয়। এমন বিল্ডের `.dmg`-এর নামের শেষে `-test` থাকে।
+
+`make signing-key` একবার চালালে চাবিটা তৈরি হয় `~/.voicelylab-signing/VoicelyLab-macOS.pem`-এ, এরপর সব বিল্ড সেটা দিয়েই সই হয়।
+
+- ফাইলটার একটা কপি নিরাপদ জায়গায় রাখুন। এটা কখনো কাউকে দেবেন না, commit-ও করবেন না।
+- `packaging/mac_certificate.txt` commit করুন। কোন চাবিটা আসল, সেটা এখানে লেখা থাকে।
+- GitHub-এর জন্য: `gh secret set VOICELYLAB_SIGNING_KEY < ~/.voicelylab-signing/VoicelyLab-macOS.pem`
+
+অ্যাপটা Apple-এর কাছে যাচাই করানো (notarised) নয়, তাই অন্য Mac প্রথমবার এটা খুলতে দেয় না। তখন System Settings › Privacy & Security-তে গিয়ে নিচের দিকে **Open Anyway** চাপতে হয়। এই ধাপটা না চাইলে Apple-এর Developer অ্যাকাউন্ট দিয়ে অ্যাপটা সই করাতে হবে। Windows-ও প্রথমবার *Windows protected your PC* দেখায়, তখন **More info › Run anyway** চাপতে হয়।
 
 ## কোথায় কী থাকে
 
@@ -217,6 +266,9 @@ Windows-এর জন্য এমন আলাদা অ্যাপ এখন�
 |---|---|
 | Mac | `~/Library/Application Support/KonthoLab` |
 | Windows | `%LOCALAPPDATA%\KonthoLab` |
+| Linux | `~/.local/share/KonthoLab` |
+
+অ্যাপ আনইনস্টল করলেও এগুলো থেকে যায়। জায়গা খালি করতে চাইলে এই ফোল্ডারটা আলাদা করে মুছতে হয়।
 
 `models` মুছলে জায়গা খালি হয় (পরে আবার ডাউনলোড করা যায়)। `voices` ও `results` মুছলে রেকর্ড করা কণ্ঠ ও ফলাফল চলে যাবে।
 অ্যাপের নামানো লাইব্রেরিগুলো থাকে `runtime` ফোল্ডারে (Mac-এ প্রায় 840 MB)। এটা মুছলে পরেরবার খোলার সময় অ্যাপ আবার নামাতে বলে।
@@ -245,13 +297,25 @@ Windows-এর জন্য এমন আলাদা অ্যাপ এখন�
 - `kontholab/ui/`: জানালা। প্রতিটা পর্দার একটা ফাইল: `clone_screen.py`, `new_voice.py`, `voices_screen.py`, `models_screen.py`, `settings_screen.py`। সেগুলো জোড়া লাগায় `window.py`। প্রথমবারের ডাউনলোডের জানালা `setup_screen.py`। কণ্ঠের তালিকা আর রেকর্ডিংয়ের কাজ `library.py`-তে, রং, হরফ আর আইকন `theme.py`-তে, বোতামের মতো ছোট অংশ `widgets.py`-তে
 - `kontholab/ui/fonts/`: অ্যাপের হরফ [Anek Bangla](https://github.com/EkType/Anek) (Ek Type, SIL Open Font License) আর তার লাইসেন্স
 - `design/voicelylab/`: যে ডিজাইন দেখে জানালাটা বানানো
-- `packaging/`: Mac-এর অ্যাপ বানানো, আর `pin_runtime.py`, যা `runtime_files.json` লেখে
-- `tests/`: `uv run python -m pytest`
+- `kontholab/selfcheck.py`: বানানো অ্যাপের নিজের পরীক্ষা
+- `kontholab/ui/icon.svg`: অ্যাপের লোগো, যেখান থেকে সব আইকন আঁকা হয়
+- `Makefile`: বিল্ডের সব কমান্ড
+- `packaging/`:
+  - `build_app.py`: তিন সিস্টেমের অ্যাপ আর ইনস্টলার বানায়
+  - `mac_launcher.c`, `windows_launcher.c`: যে ছোট প্রোগ্রাম অ্যাপটা খোলে
+  - `windows_setup.iss`: Windows-এর ইনস্টলার
+  - `mac_signing.py`: Mac-এর সই
+  - `notices.py`, `licenses/`: ভেতরের লাইব্রেরিগুলোর লাইসেন্স
+  - `check_deb.sh`: খালি Ubuntu-তে `.deb` পরীক্ষা
+  - `make_icons.py`: আইকন আঁকে
+  - `pin_runtime.py`: `runtime_files.json` লেখে
+- `.github/workflows/build.yml`: GitHub-এ তিন সিস্টেমের বিল্ড
+- `tests/`: `make test`
 
-অ্যাপের নাম বদলাতে `kontholab/__init__.py`-এর `APP_NAME` বদলে `packaging/build_mac_app.sh` চালান।
+অ্যাপের নাম বদলাতে `kontholab/__init__.py`-এর `APP_NAME` বদলে `make app` চালান।
 
 লাইব্রেরির তালিকা `pyproject.toml`-এ দুই ভাগে: `dependencies` হলো জানালার জন্য, এগুলো অ্যাপের সঙ্গে যায়; `runtime` হলো মডেলের জন্য, এগুলো অ্যাপ নামায়। `uv sync` দিলে দুটোই `.venv`-তে বসে, তখন অ্যাপ আলাদা করে রানটাইম নামায় না।
-কোনো লাইব্রেরি বদলালে `uv lock`, তারপর `uv run python packaging/pin_runtime.py` চালান, যাতে অ্যাপও নতুন সংস্করণটাই নামায়।
+কোনো লাইব্রেরি বদলালে `uv lock`, তারপর `make pins` চালান, যাতে অ্যাপও নতুন সংস্করণটাই নামায়।
 
 নতুন মডেল যোগ করতে `engines/`-এ একটা ফাইল (তার নাম `engines/__init__.py`-তেও), `catalog.py`-তে একটা `Model`, আর `model_files.json`-এ তার ফাইলগুলোর তালিকা দিন।
 মডেলটা llama.cpp-এ চললে `engines/zonos3.py`-এর মতো কয়েক লাইনই যথেষ্ট।

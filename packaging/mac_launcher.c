@@ -1,7 +1,7 @@
 /* The program inside the Mac app.
 
    It loads Python into its own process instead of starting another program. macOS then sees one real app: the
-   microphone question names it, and the Dock shows its icon. Built by build_mac_app.sh; finds everything at run
+   microphone question names it, and the Dock shows its icon. Built by build_app.py; finds everything at run
    time, so the app or the project folder can be moved. */
 
 #include <dlfcn.h>
@@ -20,7 +20,7 @@ static int explain(const char *text) {
     return 1;
 }
 
-int main(void) {
+int main(int count, char **given) {
     char raw[PATH_MAX], path[PATH_MAX], root[PATH_MAX], library[PATH_MAX], python[PATH_MAX];
     uint32_t size = sizeof raw;
     if (_NSGetExecutablePath(raw, &size) != 0 || !realpath(raw, path)) return 1;
@@ -53,6 +53,11 @@ int main(void) {
     setenv("KONTHO_MAC_APP", "1", 1);
     setenv("PYTHONUTF8", "1", 1);
     setenv("PYTHONNOUSERSITE", "1", 1); /* libraries of another Python on this Mac could be other versions */
-    char *arguments[] = {python, "-m", "kontholab", NULL};
-    return run(3, arguments);
+    unsetenv("PYTHONHOME");
+    unsetenv("PYTHONPATH");
+    char **arguments = calloc(count + 3, sizeof *arguments);
+    if (!arguments) return 1;
+    arguments[0] = python, arguments[1] = "-m", arguments[2] = "kontholab";
+    for (int i = 1; i < count; i++) arguments[i + 2] = given[i];
+    return run(count + 2, arguments);
 }

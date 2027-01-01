@@ -18,10 +18,14 @@ UNLOAD_AFTER_MINUTES = 5
 RELOAD_ABOVE_MB = 10_000  # on the Apple GPU, Chatterbox keeps about 150 MB more after every clip
 
 
+def python() -> str:
+    """What runs the app's other processes."""
+    if sys.platform == "win32":  # the app itself runs in VoicelyLab.exe or pythonw.exe, without standard output
+        return str(Path(sys.executable).with_name("python.exe"))
+    return sys.executable
+
+
 def _start(parent: QObject, module: str, *arguments: str, log: str) -> QProcess:
-    program = sys.executable
-    if sys.platform == "win32":  # the app runs under pythonw.exe, which has no standard output
-        program = str(Path(program).with_name("python.exe"))
     environment = QProcessEnvironment.systemEnvironment()
     environment.insert("PYTHONUTF8", "1")
     places = [paths.PROJECT_ROOT, *([runtime.folder()] if runtime.used() else [])]
@@ -29,7 +33,7 @@ def _start(parent: QObject, module: str, *arguments: str, log: str) -> QProcess:
     process = QProcess(parent)
     process.setProcessEnvironment(environment)
     process.setStandardErrorFile(str(paths.logs_dir() / f"{log}.log"))
-    process.start(program, ["-m", module, *arguments])
+    process.start(python(), ["-m", module, *arguments])
     return process
 
 

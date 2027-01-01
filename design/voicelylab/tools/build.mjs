@@ -126,5 +126,5 @@ for(const n in screens){const[s,t]=screens[n];w(`components/${n}/preview.html`,p
 for(const n in C){const[g,ht,cls,js,md]=C[n];w(`components/${n}/preview.html`,page(`group="${g}" height=${ht}`,cls,js));w(`components/${n}/README.md`,`# ${n}\n\n${md}\n`)}
 const names=Object.keys(window.VoicelyLab.ICONS);
 for(const n of names)w(`assets/Icons/${n}.svg`,`<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#008561" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${window.VoicelyLab.ICONS[n].replaceAll('currentColor','#008561')}</svg>\n`);
-w('assets/Logos/voicelylab-icon.svg',fs.readFileSync(new URL('../../../packaging/icon.svg',import.meta.url),'utf8'));
+w('assets/Logos/voicelylab-icon.svg',fs.readFileSync(new URL('../../../kontholab/ui/icon.svg',import.meta.url),'utf8'));
 console.log(names.length,'icons',Object.keys(C).length,'components',Object.keys(screens).length,'screens');

@@ -1,21 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect x="100" y="100" width="824" height="824" rx="186" fill="#0b6b4f"/>
-  <!-- the copy, behind -->
-  <g fill="#5cc9a4">
-    <rect x="284" y="458" width="48" height="188" rx="24"/>
-    <rect x="388" y="362" width="48" height="380" rx="24"/>
-    <rect x="492" y="426" width="48" height="252" rx="24"/>
-    <rect x="596" y="314" width="48" height="476" rx="24"/>
-    <rect x="700" y="410" width="48" height="284" rx="24"/>
-    <rect x="804" y="490" width="48" height="124" rx="24"/>
-  </g>
-  <!-- the voice, in front -->
-  <g fill="#ffffff">
-    <rect x="232" y="418" width="48" height="188" rx="24"/>
-    <rect x="336" y="322" width="48" height="380" rx="24"/>
-    <rect x="440" y="386" width="48" height="252" rx="24"/>
-    <rect x="544" y="274" width="48" height="476" rx="24"/>
-    <rect x="648" y="370" width="48" height="284" rx="24"/>
-    <rect x="752" y="450" width="48" height="124" rx="24"/>
+  <title>VoicelyLab</title>
+  <defs>
+    <linearGradient id="tile" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0f5f49"/>
+      <stop offset="1" stop-color="#042017"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="400" cy="240" r="600" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2fe6b6" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#2fe6b6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="letter" x1="512" y1="258" x2="512" y2="772" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#c4f5e5"/>
+    </linearGradient>
+    <linearGradient id="sound" x1="512" y1="258" x2="512" y2="772" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3df2c4"/>
+      <stop offset="1" stop-color="#00b88c"/>
+    </linearGradient>
+  </defs>
+
+  <!-- the tile: Apple's 824 px rounded square on a 1024 px canvas -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#tile)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#glow)"/>
+
+  <!-- a V: its first arm is written, its second is heard -->
+  <path d="M290 318 L478 712" stroke="url(#letter)" stroke-width="120" stroke-linecap="round" fill="none"/>
+  <g fill="url(#sound)">
+    <rect x="551" y="540" width="66" height="232" rx="33"/>
+    <rect x="639" y="400" width="66" height="272" rx="33"/>
+    <rect x="727" y="258" width="66" height="274" rx="33"/>
   </g>
 </svg>

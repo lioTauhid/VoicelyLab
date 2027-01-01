@@ -1,0 +1,83 @@
+# Builds VoicelyLab for each system with `make package`, and keeps what it made with the run: the .dmg, the setup .exe
+# and the .zip, the .deb and the .tar.gz. The .deb is then installed on a bare Ubuntu and checked there.
+#
+# Started only by hand, under Actions, for every system or for one: a push or a pull request starts nothing, because
+# Actions' minutes cost money (macOS's most).
+#
+# The Mac app is signed with VoicelyLab's own key, from the repository's secret VOICELYLAB_SIGNING_KEY (see README.md).
+# Without it, the app is signed only for trying out, and the name of the .dmg ends in -test.
+name: Build apps
+
+on:
+  workflow_dispatch:
+    inputs:
+      system:
+        description: The system to build for
+        type: choice
+        options: [all, macos, windows, linux]
+        default: all
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    if: inputs.system == 'all' || inputs.system == 'macos'
+    runs-on: macos-14  # Apple silicon
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: make package
+        env:
+          VOICELYLAB_SIGNING_KEY: ${{ secrets.VOICELYLAB_SIGNING_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoicelyLab-macos
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  windows:
+    if: inputs.system == 'all' || inputs.system == 'windows'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: choco install innosetup -y --no-progress
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          path-type: inherit  # so that make finds uv
+          install: make mingw-w64-ucrt-x86_64-gcc
+      - run: make package
+        shell: msys2 {0}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoicelyLab-windows
+          path: |
+            dist/*.exe
+            dist/*.zip
+          if-no-files-found: error
+
+  linux:
+    if: inputs.system == 'all' || inputs.system == 'linux'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install the libraries that the app's own check loads
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libportaudio2 libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - run: make package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoicelyLab-linux
+          path: |
+            dist/*.deb
+            dist/*.tar.gz
+          if-no-files-found: error
+      - name: Install the .deb on a bare Ubuntu 22.04, and check that it has all it needs
+        run: |
+          deb=$(ls dist/voicelylab_*.deb)
+          docker run --rm -v "$PWD:/src:ro" ubuntu:22.04 bash /src/packaging/check_deb.sh "/src/$deb"

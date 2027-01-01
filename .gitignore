@@ -224,3 +224,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# macOS, the Mac app in this folder, and keys for signing
+.DS_Store
+/*.app/
+*.pem
+*.p12
+*.keychain-db

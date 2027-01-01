@@ -319,20 +319,13 @@ def draw_icon(painter: QPainter, name: str, box: QRectF, colour: str) -> None:
 
 @lru_cache
 def _mark() -> QSvgRenderer:
-    bars = ((232, 418, 188), (336, 322, 380), (440, 386, 252), (544, 274, 476), (648, 370, 284), (752, 450, 124))
-    clone = "".join(f'<rect x="{x + 52}" y="{y + 40}" width="48" height="{h}" rx="24"/>' for x, y, h in bars)
-    voice = "".join(f'<rect x="{x}" y="{y}" width="48" height="{h}" rx="24"/>' for x, y, h in bars)
-    return QSvgRenderer(
-        QByteArray(
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">'
-            '<rect x="100" y="100" width="824" height="824" rx="186" fill="#0b6b4f"/>'
-            f'<g fill="#5cc9a4">{clone}</g><g fill="#ffffff">{voice}</g></svg>'.encode()
-        )
-    )
+    drawing = QSvgRenderer(str(Path(__file__).with_name("icon.svg")))
+    drawing.setViewBox(QRectF(100, 100, 824, 824))  # without the empty edge that an icon has around it
+    return drawing
 
 
 def draw_mark(painter: QPainter, box: QRectF) -> None:
-    """The app icon: a voice and its clone as twin waves."""
+    """The app icon: a V whose second arm is sound."""
     _mark().render(painter, box)
 
 
