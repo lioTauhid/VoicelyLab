@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QScrollArea
 
 from kontholab import HOMEPAGE, account, downloads, paths
 from kontholab.account import Account, Session
-from kontholab.plan import FREE, GUEST, PRO, PRO_PACKAGE
+from kontholab.plan import FREE, GUEST, PRO, PRO_PACKAGES
 from kontholab.ui import setup_screen, sign_in
 from kontholab.ui.gate import SIGNED_OUT, Gate
 from kontholab.ui.sign_in import REGISTER, SIGN_IN
@@ -511,7 +511,8 @@ def packages(*ids):
 
 def test_the_packages_of_the_account_make_the_plan(start, fake, until):
     keep_signed_in()
-    for ids, plan in ((["1"], FREE), (["1", PRO_PACKAGE], PRO), ([], FREE)):  # and none is kept for the next start
+    answers = [(["1"], FREE), *((["1", pro], PRO) for pro in PRO_PACKAGES), ([], FREE)]
+    for ids, plan in answers:  # and none is kept for the next start
         fake.answer(account.PACKAGES, 200, packages(*ids))
         gate = start()
         until(lambda gate=gate: gate.window)
@@ -521,7 +522,8 @@ def test_the_packages_of_the_account_make_the_plan(start, fake, until):
             *(["Get Pro…"] if plan == FREE else []), "Check my plan again", "Sign out…",
         ]  # fmt: skip
         gate.window.close()
-    assert PRO_PACKAGE.encode() not in b"".join(file.read_bytes() for file in paths.account_dir().iterdir())
+    kept = b"".join(file.read_bytes() for file in paths.account_dir().iterdir())
+    assert not any(pro.encode() in kept for pro in PRO_PACKAGES)
 
 
 def test_without_an_answer_pro_works_as_free(start, fake, until):
@@ -535,7 +537,7 @@ def test_without_an_answer_pro_works_as_free(start, fake, until):
 
 
 def test_signing_in_opens_what_the_account_has(start, fake, until):
-    fake.answer(account.PACKAGES, 200, packages(PRO_PACKAGE))
+    fake.answer(account.PACKAGES, 200, packages(PRO_PACKAGES[0]))
     gate = start()
     gate.sign_in.without.click()
     window = gate.window
@@ -563,7 +565,7 @@ def test_pro_that_was_just_bought(start, fake, until):
     window.offer.again.click()
     until(lambda: "HTTP 500" in window.offer.news.text())
     assert window.plan == FREE and gate.account.session
-    fake.answer(account.PACKAGES, 200, packages(PRO_PACKAGE))
+    fake.answer(account.PACKAGES, 200, packages(PRO_PACKAGES[0]))
     window.offer.again.click()
     until(lambda: window.plan == PRO)
     assert not window.offer.isVisible() and "on Pro" in box.news.text() and box.row.note == "Pro"
@@ -596,7 +598,7 @@ def test_an_answer_that_comes_after_signing_out_changes_nothing(start, fake, unt
     gate.window.sidebar.account.check.emit()
     until(lambda: len(fake.got(account.PACKAGES)) == 2)
     gate.window.sidebar.account.sign_out.emit()
-    fake.answer(account.PACKAGES, 200, packages(PRO_PACKAGE))
+    fake.answer(account.PACKAGES, 200, packages(PRO_PACKAGES[0]))
     fake.hold.set()
     wait_a_moment()
     app.processEvents()

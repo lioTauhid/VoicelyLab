@@ -3,13 +3,17 @@
 Free has OmniVoice without any limit, and keeps one voice of the user's own. Pro has every model and keeps as many
 voices as anyone likes. Without an account the app works as on Free.
 
-An account is Pro while PRO_PACKAGE is among its packages on toolxbd.com. The account service says so at every start,
-and it is kept nowhere. What a plan does not open stays on the computer, locked: nothing is deleted because of it.
+An account is Pro while any of PRO_PACKAGES is among its packages on toolxbd.com. The account service says so at every
+start, and it is kept nowhere. What a plan does not open stays on the computer, locked: nothing is deleted because of
+it.
 """
 
 from dataclasses import dataclass
 
-PRO_PACKAGE = "6b375711c4f491fb114a78c2"
+PRO_PACKAGES = (
+    "6b375711c4f491fb114a78c2",  # Voicely Lab
+    "69fcd6b12ff70aa2070b10c5",  # AI Combo Pack
+)
 UPGRADE = "https://www.toolxbd.com/dashboard"  # where an account gets Pro
 
 
@@ -38,7 +42,7 @@ def plan_of(answer: object) -> Plan:
         answer = next((answer[name] for name in ("packages", "data") if isinstance(answer.get(name), list)), None)
     for package in answer if isinstance(answer, list) else []:
         ids = (package.get("id"), package.get("_id")) if isinstance(package, dict) else (package,)
-        if PRO_PACKAGE in ids:
+        if any(pro in ids for pro in PRO_PACKAGES):
             return PRO
     return FREE
 

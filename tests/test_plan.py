@@ -8,10 +8,12 @@ from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QLabel
 
 from kontholab import audio, catalog, downloads, paths, voices
-from kontholab.plan import ABOUT_PRO, FREE, GUEST, PRO, PRO_PACKAGE, UPGRADE, plan_of
+from kontholab.plan import ABOUT_PRO, FREE, GUEST, PRO, PRO_PACKAGES, UPGRADE, plan_of
 from kontholab.ui import offer as offer_screen
 
 NATIVE_VM = "6ae863d87b0edbe5a14574d7"
+VOICELY_LAB = "6b375711c4f491fb114a78c2"
+AI_COMBO_PACK = "69fcd6b12ff70aa2070b10c5"
 
 
 @pytest.fixture
@@ -69,18 +71,23 @@ def locked(window):
 # ----- which plan it is -----
 
 
-def test_an_account_with_the_package_is_on_pro():
-    assert PRO_PACKAGE == "6b375711c4f491fb114a78c2"
+def test_only_these_packages_have_pro():
+    assert PRO_PACKAGES == (VOICELY_LAB, AI_COMBO_PACK)
+
+
+@pytest.mark.parametrize("pro", [VOICELY_LAB, AI_COMBO_PACK])
+def test_an_account_with_either_package_is_on_pro(pro):
     other = {"id": NATIVE_VM, "name": "Native VM"}
-    for package in ({"id": PRO_PACKAGE}, {"_id": PRO_PACKAGE, "name": "VoicelyLab"}, PRO_PACKAGE):
+    for package in ({"id": pro}, {"_id": pro, "name": "A package"}, pro):
         for answer in ([package], [other, package], {"packages": [package]}, {"data": [other, package]}):
             assert plan_of(answer) == PRO, answer
 
 
 @pytest.mark.parametrize(
     "answer",
-    [[], [{"id": NATIVE_VM}], [NATIVE_VM], {}, {"packages": None}, {"message": PRO_PACKAGE}, None, 5, PRO_PACKAGE]
-    + [[None, 5, [PRO_PACKAGE], {"name": PRO_PACKAGE}, {"id": None}, {"id": PRO_PACKAGE.upper()}]],
+    [[], [{"id": NATIVE_VM}], [NATIVE_VM], {}, {"packages": None}, {"message": VOICELY_LAB}, None, 5]
+    + [VOICELY_LAB, AI_COMBO_PACK]
+    + [[None, 5, [VOICELY_LAB], {"name": AI_COMBO_PACK}, {"id": None}, {"id": VOICELY_LAB.upper()}]],
 )
 def test_anything_else_is_free(answer):
     assert plan_of(answer) == FREE
