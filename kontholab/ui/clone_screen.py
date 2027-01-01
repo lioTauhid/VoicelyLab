@@ -99,7 +99,7 @@ class CloneScreen(QWidget):
         super().__init__()
         self.setObjectName("page")
         self._library, self._options, self.runner = library, options, runner
-        self._acting = models.acting
+        self._store, self._acting = models, models.acting
         self._rows: dict[processes.Job, SampleRow] = {}  # of the samples being made
         self._cards: dict[processes.Job, SampleCard] = {}
 
@@ -335,7 +335,12 @@ class CloneScreen(QWidget):
 
     def _retry(self, card: SampleCard, sample: SampleRow) -> None:
         """Ask the same model for the same words in the same voice once more."""
-        if not self.runner.busy:
+        voice = self._library.find(card.run.voice_id)
+        if self._store.is_locked(sample.model):  # there was another plan when it was first tried
+            self._store.offer(sample.model)
+        elif voice is not None and self._library.is_locked(voice):
+            self._library.choose(voice)  # which says why not
+        elif not self.runner.busy:
             card.run.folder.mkdir(parents=True, exist_ok=True)  # it is gone when nothing came of the first try
             sample.waiting()
             self._start(card, [sample.job])

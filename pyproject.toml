@@ -12,7 +12,8 @@ dependencies = [  # what the window needs; this is all that comes with the app
     "sounddevice>=0.5",
     "av>=14",              # reads m4a/aac/mp4, which libsndfile cannot
     "psutil>=6",
-    "requests>=2.32",      # downloads
+    "requests>=2.32",      # downloads, and the account
+    "cryptography>=51",    # seals the saved sign-in
 ]
 
 [dependency-groups]

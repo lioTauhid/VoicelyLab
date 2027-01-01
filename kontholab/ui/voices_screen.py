@@ -79,7 +79,10 @@ class VoiceCard(QFrame):
         self.name.setText(voice.name)
         self.clip.button.set_name(voice.name)
         self.more.set_name(f"More for {voice.name}")
-        self.use.setAccessibleName(f"Use {voice.name}")
+        locked = self._library.is_locked(voice)
+        self.use.set_icon("lock" if locked else "")
+        self.use.setText("Pro" if locked else "Use")
+        self.use.setAccessibleName(f"{voice.name} needs Pro" if locked else f"Use {voice.name}")
         if self._shown != str(voice.wav):
             self._shown = str(voice.wav)
             self.clip.load(voice.wav)

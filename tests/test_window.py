@@ -12,23 +12,15 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QScrollArea
 
 from kontholab import audio, catalog, downloads, paths, results, voices
+from kontholab.plan import PRO
 from kontholab.ui.samples import SampleRow
 
 
 @pytest.fixture
-def window(app, monkeypatch):
-    from kontholab.ui import processes
+def window(app, stand_ins):
     from kontholab.ui.window import Window
 
-    start = processes._start
-    stand_ins = {"kontholab.worker": "tests.fake_worker", "kontholab.listen": "tests.fake_listen"}
-
-    def start_stand_in(parent, module, *arguments, log):
-        return start(parent, stand_ins[module], *arguments, log=log)
-
-    monkeypatch.setattr(processes, "_start", start_stand_in)
-    monkeypatch.setattr(downloads, "missing", lambda files, root: [])
-    window = Window()
+    window = Window(PRO)
     window.show()
     yield window
     window.close()
@@ -288,7 +280,7 @@ def test_what_a_crash_left_behind_is_cleared(home, speech, app):
 
     reference = audio.prepare_reference(speech(6), audio.RATE)
     kept, lost = voices.create("Kept", "words", reference), voices.draft("Lost", "words", reference)
-    window = Window()
+    window = Window(PRO)
     assert [voice.id for voice in window.library.voices] == [kept.id]
     assert kept.original.is_file() and not lost.folder.exists()
     window.close()
@@ -560,7 +552,7 @@ def test_choosing_another_voice(window, clip, noisy_clip, add, app):
 
     from kontholab.ui.window import Window
 
-    again = Window()
+    again = Window(PRO)
     assert again.library.voice.id == first.id and [v.id for v in again.library.voices] == [second.id, first.id]
     again.close()
 
@@ -1324,7 +1316,7 @@ def test_settings_survive_a_restart(window, app):
     clone.check.box.click()
     clone.speed.setCurrentText("A little slower")
     window.close()
-    again = Window().clone
+    again = Window(PRO).clone
     assert again.text.toPlainText() == "remember me"
     assert not again.finish.isChecked() and not again.check.box.isChecked()
     assert again.speed.currentData() == 0.9

@@ -52,6 +52,10 @@ def logs_dir() -> Path:
     return _sub("logs")
 
 
+def account_dir() -> Path:
+    return data_dir() / "account"  # made when someone signs in
+
+
 def new_id() -> str:
     """A folder name that sorts by the time it was made, even within the same second."""
     return f"{datetime.now():%Y%m%d-%H%M%S-%f}-{uuid.uuid4().hex[:4]}"

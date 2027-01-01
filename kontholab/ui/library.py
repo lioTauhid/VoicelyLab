@@ -11,7 +11,8 @@ from pathlib import Path
 import numpy as np
 from PySide6.QtCore import QObject, Signal
 
-from .. import audio, catalog, cleanup, voices
+from .. import audio, catalog, cleanup, plan, voices
+from ..plan import Plan
 from . import processes
 
 BUILT_IN = Path(__file__).parent.parent / "sample_voice"  # .wav and .txt: the voice Chatterbox comes with
@@ -21,14 +22,17 @@ class Library(QObject):
     listed = Signal()  # a voice came, went or got another name, or another one is chosen
     updated = Signal(str)  # id of a voice: its clip, its words, or the work on them
     problem = Signal(str, str)  # id of a voice, message for the user
+    refused = Signal(str, str)  # the plan does not open what was asked for: a title, and what there is instead
 
-    def __init__(self, downloader: processes.Downloader, chosen: str = ""):
+    def __init__(self, downloader: processes.Downloader, allowed: Plan, chosen: str = ""):
         super().__init__(downloader.parent())
         voices.drop_drafts()
         self.voices = voices.load_all()[::-1]  # the newest first
         self.draft: voices.Voice | None = None  # a new one that is not saved yet
         self._script = ""  # what was to be read aloud for it
-        self.voice = self.find(chosen) or next(iter(self.voices), None)  # the chosen one
+        self.plan = allowed
+        self.voice = self.find(chosen)  # the chosen one
+        self._keep_to_plan()
         self.cleaner = processes.Package(downloader, catalog.CLEANER, catalog.files_of(catalog.CLEANER))
         self.listener = processes.Package(downloader, catalog.TRANSCRIBER, catalog.listening_files())
         self._cleaning: set[str] = set()  # ids, like all of these
@@ -48,9 +52,14 @@ class Library(QObject):
         """The voice as it is now, or None if it was deleted in the meantime."""
         return next((voice for voice in [*self.voices, self.draft] if voice and voice.id == voice_id), None)
 
-    def choose(self, voice: voices.Voice | None) -> None:
+    def choose(self, voice: voices.Voice) -> bool:
+        """Whether it can be used: one that is locked cannot."""
+        if self.is_locked(voice):
+            self.refused.emit(*plan.about_voice(voice.name, self._own[-1].name))
+            return False
         self.voice = voice
         self.listed.emit()
+        return True
 
     def rename(self, voice: voices.Voice, name: str) -> None:
         if name.strip() and name != voice.name:
@@ -73,13 +82,41 @@ class Library(QObject):
     def delete(self, voice: voices.Voice) -> None:
         voices.delete(voice)
         self.voices = [other for other in self.voices if other.id != voice.id]
-        if self.voice is voice:
-            self.voice = next(iter(self.voices), None)
+        self._keep_to_plan()
         self.listed.emit()
 
     def _store(self, voice: voices.Voice) -> None:
         if voice is not self.draft:
             voices.save(voice)
+
+    # ----- what the plan opens -----
+
+    @property
+    def _own(self) -> list[voices.Voice]:
+        """The user's own, the newest first."""
+        return [voice for voice in self.voices if not voice.built_in]
+
+    def is_locked(self, voice: voices.Voice) -> bool:
+        """A plan that keeps one voice opens the one that was added first, and not whichever is wanted today."""
+        most, own = self.plan.voices, self._own
+        return most is not None and any(one.id == voice.id for one in own[: max(0, len(own) - most)])
+
+    @property
+    def has_room(self) -> bool:
+        return self.plan.voices is None or len(self._own) < self.plan.voices
+
+    def offer_room(self) -> None:
+        self.refused.emit(*plan.about_new_voice())
+
+    def set_plan(self, allowed: Plan) -> None:
+        self.plan = allowed
+        self._keep_to_plan()
+        self.listed.emit()
+
+    def _keep_to_plan(self) -> None:
+        """The chosen voice is always one that is there, and open."""
+        if self.voice not in self.voices or self.is_locked(self.voice):
+            self.voice = next((voice for voice in self.voices if not self.is_locked(voice)), None)
 
     # ----- adding a voice -----
 
@@ -106,10 +143,15 @@ class Library(QObject):
             self.fill_in(voice, then=self._clean_up if waits else None)
         return reference
 
-    def keep_draft(self, name: str) -> None:
+    def keep_draft(self, name: str) -> bool:
+        """Whether there was room for it. If not, it waits as it is."""
+        if not self.has_room:
+            self.offer_room()
+            return False
         voice, self.draft = self.draft, None
         voice.name = name
         self._add(voice)
+        return True
 
     def drop_draft(self) -> None:
         voice, self.draft = self.draft, None
@@ -120,7 +162,9 @@ class Library(QObject):
         """For hearing the models before recording anything."""
         reference = audio.prepare_reference(*audio.read_audio(BUILT_IN.with_suffix(".wav")))
         words = BUILT_IN.with_suffix(".txt").read_text(encoding="utf-8")
-        self._add(voices.create(voices.free_name("Built-in voice"), words, reference))
+        voice = voices.create(voices.free_name("Built-in voice"), words, reference)
+        voice.built_in = True
+        self._add(voice)
 
     def _add(self, voice: voices.Voice) -> None:
         voices.save(voice)

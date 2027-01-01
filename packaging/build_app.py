@@ -37,13 +37,13 @@ sys.path[:0] = [str(PROJECT), str(HERE)]
 
 import mac_signing  # noqa: E402
 import notices  # noqa: E402
-from kontholab import APP_NAME, __version__  # noqa: E402
+from kontholab import APP_NAME, HOMEPAGE, __version__  # noqa: E402
 
 DIST, WORK = PROJECT / "dist", PROJECT / "build"
 SYSTEM = {"darwin": "macos", "win32": "windows"}.get(sys.platform, "linux")
 PYTHON = f"python{sys.version_info.major}.{sys.version_info.minor}"
 BUNDLE_ID = "io.github.liotauhid.voicelylab"
-PUBLISHER, CONTACT, HOMEPAGE = "Md Tauhid", "toolxbd.info@gmail.com", "https://www.toolxbd.com"
+PUBLISHER, CONTACT = "Md Tauhid", "toolxbd.info@gmail.com"
 SUMMARY = "Clone a voice and let it speak any text, on your own computer"
 OLDEST_MAC = "14.0"  # Qt and NumPy run on nothing older
 
@@ -234,10 +234,16 @@ def fill(inside: Path, ver: str) -> None:
     shutil.copytree(PROJECT / "kontholab", inside / "kontholab", ignore=unwanted)
     shutil.copy2(PROJECT / "LICENSE", inside / "LICENSE.txt")
     (inside / notices.NAME).write_text(notices.text(libraries, python_license(base), ver), encoding="utf-8")
-    # Compiled now: the app may not change itself later, or macOS would call it damaged.
-    compiling = ("-m", "compileall", "-q", "-j", "0", "--invalidation-mode", "unchecked-hash", "-s", inside)
-    run(python_program(inside), *compiling, libraries.parent, inside / "kontholab")
+    compile_all(inside, libraries.parent, inside / "kontholab")
     check_private(inside, base)
+
+
+def compile_all(inside: Path, *folders: Path) -> None:
+    """Compile every file now: the app may not change itself later, or macOS would call it damaged."""
+    # -B: else Python itself first compiles what compileall needs, which compileall then leaves as it is, with the
+    # names of this computer's folders in it.
+    compiling = ("-B", "-m", "compileall", "-q", "-j", "0", "--invalidation-mode", "unchecked-hash", "-s", inside)
+    run(python_program(inside), *compiling, *folders)
 
 
 def check_private(inside: Path, *more: Path) -> None:

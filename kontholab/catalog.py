@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import downloads, paths
 from .downloads import RemoteFile
+from .plan import Plan
 
 LANGUAGES = {
     "bn": "Bangla",
@@ -249,9 +250,9 @@ def offered() -> list[Model]:
     return [m for m in MODELS if m.downloadable or not downloads.missing(m.files, paths.models_dir())]
 
 
-def ready() -> bool:
-    """Whether there is any model that can speak."""
-    return any(not downloads.missing(m.download, paths.models_dir()) for m in MODELS)
+def ready(plan: Plan) -> bool:
+    """Whether there is any model that can speak on this plan."""
+    return any(plan.opens(m.id) and not downloads.missing(m.download, paths.models_dir()) for m in MODELS)
 
 
 def names(models: Iterable[Model]) -> str:

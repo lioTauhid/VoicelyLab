@@ -158,6 +158,7 @@ QLabel[tone="warn"] { color: $warning; }
 QLabel[tone="bad"] { color: $danger; }
 QFrame#panel { background: $surface; border: 1px solid $line; border-radius: 16px; }
 QFrame#stage { background: $stage; border: none; border-radius: 16px; }
+QFrame#ground { background: $stage; border: none; }
 QFrame#line { background: $line; border: none; }
 QFrame#side { background: $surface; border: none; border-right: 1px solid $line; }
 QFrame#inspector { background: $surface; border: none; border-left: 1px solid $line; }
@@ -214,6 +215,11 @@ _ICONS = {
     "transcribe": '<path d="M3 7v6M5.7 5v10M8.4 8v4M11.5 6h5.5M11.5 10h5.5M11.5 14h3.5"/>',
     "voices": '<circle cx="7.5" cy="7" r="2.7"/><path d="M2.8 16c.4-2.9 2.2-4.4 4.7-4.4s4.3 1.5 4.7 4.4M14 '
     '6.5v5M16.7 5v8"/>',
+    "lock": '<rect x="4.5" y="9" width="11" height="7.5" rx="2"/><path d="M7 9V6.6a3 3 0 0 1 6 0V9"/>',
+    "person": '<circle cx="10" cy="7" r="3.2"/><path d="M4 16.5c.6-3 2.9-4.7 6-4.7s5.4 1.7 6 4.7"/>',
+    "eye": '<path d="M2.5 10S5.2 5 10 5s7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2.3"/>',
+    "eye_off": '<path d="M8.2 5.2C8.8 5 9.4 5 10 5c4.8 0 7.5 5 7.5 5s-.8 1.5-2.3 2.9M5.3 6.7C3.5 8.1 '
+    '2.5 10 2.5 10s2.7 5 7.5 5c1.2 0 2.3-.3 3.2-.8M8.3 8.4a2.3 2.3 0 0 0 3.2 3.2M3.5 3.5l13 13"/>',
     "models": '<path d="M10 3 17 6.5 10 10 3 6.5zM3 10l7 3.5L17 10M3 13.5 10 17l7-3.5"/>',
     "settings": '<path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" '
     'r="2"/>',

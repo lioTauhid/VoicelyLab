@@ -35,7 +35,7 @@ class ModelLine(QWidget):
         )
         rights.addStretch(1)
         self.download = Button("", icon="save")
-        self.download.clicked.connect(self._package.fetch)
+        self.download.clicked.connect(lambda: models.fetch(model))
         self._bar = widgets.progress_bar(f"Downloading {model.name}")
         self._state = label(role="caption", wrap=True)
         self._cancel = Button("Cancel", "link")
@@ -79,9 +79,11 @@ class ModelLine(QWidget):
     def refresh(self) -> None:
         package = self._package
         missing, state = package.missing, package.state
-        self.download.setVisible(bool(missing) and not state and self.model.downloadable)
-        self.download.setText(f"Download {widgets.size(missing)}")
-        self.download.setAccessibleName(f"Download {self.model.name}, {widgets.size(missing)}")
+        locked, name = self._models.is_locked(self.model), self.model.name
+        self.download.setVisible(not state and (locked or bool(missing) and self.model.downloadable))
+        self.download.set_icon("lock" if locked else "save")
+        self.download.setText("Needs Pro" if locked else f"Download {widgets.size(missing)}")
+        self.download.setAccessibleName(f"{name} needs Pro" if locked else f"Download {name}, {widgets.size(missing)}")
         self._bar.setVisible(state == "downloading")
         self._bar.setValue(int(package.share * 1000))
         self._end.setVisible(bool(state) or not missing)

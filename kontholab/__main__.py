@@ -14,9 +14,9 @@ def main() -> int:
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication, QMessageBox
 
-    from . import APP_NAME, paths
-    from .ui import setup_screen, theme
-    from .ui.window import Window
+    from . import APP_NAME, account, paths
+    from .ui import theme
+    from .ui.gate import Gate
 
     # Without a terminal there is nowhere to print to, so unexpected errors go to a file.
     logging.basicConfig(filename=paths.logs_dir() / "app.log", filemode="w", encoding="utf-8")
@@ -38,19 +38,8 @@ def main() -> int:
         return 0
 
     app.styleHints().colorSchemeChanged.connect(lambda _: theme.apply(app))
-    window = None
-
-    def open_window() -> None:
-        nonlocal window
-        window = Window()
-        window.show()
-
-    if setup_screen.needed():
-        setup = setup_screen.Setup()
-        setup.done.connect(open_window)
-        setup.show()
-    else:
-        open_window()
+    gate = Gate(account.SERVER)
+    gate.start()
     return app.exec()
 
 

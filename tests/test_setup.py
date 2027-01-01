@@ -11,6 +11,7 @@ from PySide6.QtCore import QEvent, QProcess
 from PySide6.QtWidgets import QApplication, QScrollArea
 
 from kontholab import catalog, downloads, paths, runtime
+from kontholab.plan import FREE, PRO
 from kontholab.ui import processes, setup_screen, widgets
 
 Disk = namedtuple("Disk", "total used free")
@@ -64,8 +65,8 @@ def first_start(app, web, wheel, monkeypatch):
     monkeypatch.setattr(setup_screen.shutil, "disk_usage", lambda folder: Disk(500e9, 400e9, 100e9))
     opened = []
 
-    def open_window():
-        opened.append(setup_screen.Setup())
+    def open_window(plan=PRO):
+        opened.append(setup_screen.Setup(plan))
         opened[-1].show()
         return opened[-1]
 
@@ -96,7 +97,7 @@ EARS = catalog.listening_files() + catalog.files_of(catalog.CLEANER) + catalog.f
 
 def test_it_says_what_is_missing_and_how_big_it_is(first_start):
     window = first_start()
-    assert setup_screen.needed()
+    assert setup_screen.needed(PRO)
     assert shown(window) == ["runtime", "omnivoice", "listening"]
     assert all(part(window, item).tick.isChecked() for item in shown(window))
     assert part(window, "runtime").tick.text() == "Runtime (PyTorch and 2 more libraries)"
@@ -189,7 +190,7 @@ def test_the_whole_first_start(first_start, web, until):
     web.held = set()
     until(lambda: finished)
     assert finished == [True] and not window.isVisible()  # the main window is there before this one goes
-    assert shares == sorted(shares) and not setup_screen.needed()
+    assert shares == sorted(shares) and not setup_screen.needed(PRO)
 
 
 def test_stopping_keeps_what_has_arrived(first_start, web, until):
@@ -206,7 +207,7 @@ def test_stopping_keeps_what_has_arrived(first_start, web, until):
     web.held = set()
     window.fetch.click()
     until(lambda: not window.isVisible())
-    assert not setup_screen.needed()
+    assert not setup_screen.needed(PRO)
 
 
 def test_stopping_while_the_runtime_is_tried_out(first_start, web, until, monkeypatch):
@@ -225,7 +226,7 @@ def test_stopping_while_the_runtime_is_tried_out(first_start, web, until, monkey
     monkeypatch.setenv("FAKE_TASK", "")
     window.fetch.click()
     until(lambda: not window.isVisible())
-    assert not setup_screen.needed()
+    assert not setup_screen.needed(PRO)
 
 
 def test_stopping_in_the_moment_when_the_libraries_arrive(first_start, until):
@@ -291,7 +292,7 @@ def test_a_runtime_that_does_not_work_is_explained(first_start, until, monkeypat
     monkeypatch.setenv("FAKE_TASK", "")
     window.fetch.click()
     until(lambda: not window.isVisible())
-    assert not setup_screen.needed()
+    assert not setup_screen.needed(PRO)
 
 
 def test_closing_the_window_ends_everything(first_start, web, until, monkeypatch):
@@ -353,3 +354,25 @@ def test_the_pace_follows_the_connection(monkeypatch):
     assert go_on(40, 1e6) == "1.0 MB a second, about 63 min left"
     assert go_on(40, 0) == "Waiting for the connection"
     assert go_on(5, 10e6).endswith("left")
+
+
+def test_free_is_set_up_with_the_one_model_it_opens(first_start, web, until):
+    window = first_start(FREE)
+    assert [part.package.item for part in window.models] == ["omnivoice"] and not window._more_line.isVisible()
+    assert window.locked.isVisible() and f"{len(catalog.offered()) - 1} more voice models" in window.locked.text()
+    window.fetch.click()
+    until(lambda: not window.isVisible())
+    assert not setup_screen.needed(FREE) and not setup_screen.needed(PRO)
+
+
+def test_what_only_pro_opens_is_not_enough_for_free(first_start, web, until):
+    """An account that was on Pro and had only another model has to fetch OmniVoice."""
+    window = first_start()
+    for part in window.models:
+        part.tick.setChecked(part.package.item == "chatterbox-en")
+    window.fetch.click()
+    until(lambda: not window.isVisible())
+    assert setup_screen.needed(FREE) and not setup_screen.needed(PRO)
+    again = first_start(FREE)
+    assert [part.package.item for part in again.chosen][:1] == ["omnivoice"] and not again.skip.isVisible()
+    assert not first_start().locked.isVisible()

@@ -8,12 +8,14 @@ from PySide6.QtGui import QAction, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QWidget
 
 from .. import APP_NAME, paths
+from ..plan import ABOUT_PRO, PRO, Plan
 from . import processes, theme, widgets
 from .clone_screen import CloneScreen
 from .library import Library
 from .models import Models
 from .models_screen import ModelsScreen
 from .new_voice import NewVoice
+from .offer import Offer
 from .options import Options
 from .settings_screen import SettingsScreen, open_folder
 from .sidebar import TOP, Sidebar
@@ -35,16 +37,17 @@ def _hide_title(window: QWidget) -> None:
 
 
 class Window(QMainWindow):
-    def __init__(self):
+    def __init__(self, plan: Plan):
         super().__init__()
+        self.plan = plan
         self.setWindowTitle(APP_NAME)
         self.setMinimumSize(1120, 640)
         self.options = Options(self)
         theme.set_appearance(self.options.get("appearance"))
         self.downloader = processes.Downloader(self)
         self.runner = processes.Runner(self)
-        self.library = Library(self.downloader, self.options.get("voice"))
-        models = Models(self.downloader, self.runner, self.options)
+        self.library = Library(self.downloader, plan, self.options.get("voice"))
+        self._store = models = Models(self.downloader, self.runner, self.options, plan)
 
         self.sidebar = Sidebar(self.library)
         self.clone = CloneScreen(self.library, models, self.runner, self.options)
@@ -77,7 +80,14 @@ class Window(QMainWindow):
         for screen in (self.new_voice.back, self.new_voice.saved):
             screen.connect(lambda: self.go("clone"))
         self.library.listed.connect(self._remember_voice)
+        self.offer = Offer(self)
+        self.offer.sign_in.connect(self.sidebar.account.sign_in)
+        self.offer.check.connect(self.sidebar.account.check)
+        self.sidebar.account.get_pro.connect(lambda: self._show_offer(f"Get {APP_NAME} Pro", ABOUT_PRO))
+        for keeper in (self.library, models):
+            keeper.refused.connect(self._show_offer)
         QApplication.instance().focusChanged.connect(self._keep_focus_near)
+        self._leaving = False
         self._restore()
         self.go("clone")
 
@@ -123,6 +133,9 @@ class Window(QMainWindow):
 
     def go(self, name: str) -> None:
         """Show a screen. Without any voice there is nothing to clone yet, so adding one comes first."""
+        if name == "new" and self.library.draft is None and not self.library.has_room:
+            self.library.offer_room()  # sooner than after the recording
+            return
         first = name == "clone" and self.library.voice is None
         screen = self._screens["new" if first else name]
         self._stack.setCurrentWidget(screen)
@@ -140,11 +153,28 @@ class Window(QMainWindow):
                 place.setFocus()
 
     def _use_voice(self, voice) -> None:
-        self.library.choose(voice)
-        self.go("clone")
+        if self.library.choose(voice):
+            self.go("clone")
 
     def _remember_voice(self) -> None:
         self.options.put("voice", self.library.voice.id if self.library.voice else "")
+
+    # ----- the plan -----
+
+    def set_plan(self, plan: Plan) -> None:
+        self.plan = plan
+        self.library.set_plan(plan)
+        self._store.set_plan(plan)
+        if plan == PRO:
+            self.offer.accept()
+
+    def say_plan(self, words: str, tone: str = "") -> None:
+        """What came of asking for the plan once more."""
+        self.sidebar.account.say(words, tone)
+        self.offer.say(words, tone)
+
+    def _show_offer(self, title: str, words: str) -> None:
+        self.offer.show_offer(title, words, guest=not self.plan.name)
 
     # ----- opening and closing -----
 
@@ -153,6 +183,11 @@ class Window(QMainWindow):
         self.resize(min(1280, area.width() - 40), min(800, area.height() - 60))
         if geometry := self.options.file.value("geometry"):
             self.restoreGeometry(geometry)
+
+    def leave(self) -> None:
+        """Close, but not the app: the user signed out."""
+        self._leaving = True
+        self.close()
 
     def closeEvent(self, event):
         self.options.file.setValue("geometry", self.saveGeometry())
@@ -165,5 +200,6 @@ class Window(QMainWindow):
         self.runner.unload()
         processes.end_all(self)
         event.accept()
-        # Not at once: when ⌘Q is what closes it, a Mac would end the app here, before its settings are saved.
-        QTimer.singleShot(0, QApplication.quit)
+        if not self._leaving:
+            # Not at once: when ⌘Q is what closes it, a Mac would end the app here, before its settings are saved.
+            QTimer.singleShot(0, QApplication.quit)

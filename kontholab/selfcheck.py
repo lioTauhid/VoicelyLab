@@ -79,6 +79,17 @@ def _web() -> str:
     return "secure downloads"
 
 
+def _account() -> str:
+    from . import paths
+    from .account import Account, Session
+    from .vault import Vault
+
+    vault, session = Vault(paths.account_dir()), Session("name@example.com", "token")
+    Account(vault).sign_in(session)
+    assert Account(vault).restore() == session, "a saved sign-in cannot be opened"
+    return "a sealed sign-in"
+
+
 def _runtime() -> str:
     from . import runtime
 
@@ -106,7 +117,7 @@ def main() -> int:
     works, answer = True, [f"{APP_NAME} {__version__}"]
     with tempfile.TemporaryDirectory() as home:
         os.environ["KONTHO_HOME"] = home
-        for check in (_python, _sources, _window, _sound, _web, _runtime, _processes):
+        for check in (_python, _sources, _window, _sound, _web, _account, _runtime, _processes):
             try:
                 answer.append(f"  works: {check()}")
             except Exception:

@@ -321,6 +321,7 @@ class Button(Ringed, QAbstractButton):
 
     def set_icon(self, icon: str) -> None:
         self.icon_name = icon
+        self.updateGeometry()
         self.update()
 
     def _font(self):

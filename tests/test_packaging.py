@@ -67,7 +67,7 @@ def test_the_app_checks_itself():
         cwd=paths.PROJECT_ROOT, capture_output=True, text=True, encoding="utf-8", timeout=120,
     )  # fmt: skip
     assert done.returncode == 0, done.stdout
-    assert done.stdout.startswith(f"{APP_NAME} {__version__}\n") and done.stdout.count("  works: ") == 7
+    assert done.stdout.startswith(f"{APP_NAME} {__version__}\n") and done.stdout.count("  works: ") == 8
 
 
 def test_a_part_that_is_missing_is_found(tmp_path, monkeypatch):
@@ -102,6 +102,18 @@ def test_nothing_that_names_this_computer_is_handed_on(tmp_path):
     (tmp_path / "library.so").write_bytes(b"\0\1" + str(Path.home()).encode() + b"/python\0")
     with pytest.raises(SystemExit, match="library.so"):
         build_app.check_private(tmp_path)
+
+
+def test_the_python_inside_is_compiled_without_naming_this_computer(tmp_path, monkeypatch):
+    """Python also compiles what it needs to start, and would write into that where it is on this computer."""
+    monkeypatch.delenv("PYTHONDONTWRITEBYTECODE", raising=False)  # set in some shells, which hid it
+    base = Path(sys.base_prefix).resolve()
+    libraries = build_app.copy_python(base, build_app.python_folder(tmp_path))
+    build_app.compile_all(tmp_path, libraries.parent)
+    compiled = list(libraries.parent.rglob("*.pyc"))
+    assert len(compiled) > 500
+    assert [file.name for file in compiled if file.read_bytes()[4:8] != b"\1\0\0\0"] == []  # never compiled again
+    build_app.check_private(tmp_path, base, tmp_path)
 
 
 def test_the_windows_icon_has_every_size():

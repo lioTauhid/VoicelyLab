@@ -13,6 +13,7 @@ LINE = "=" * 100
 INSIDE = {
     "av": "It holds FFmpeg (https://ffmpeg.org) with the encoders x264 and x265, which together are under the GNU GPL, "
     "version 3. How it was built, with the sources: https://github.com/PyAV-Org/pyav-ffmpeg",
+    "cryptography": "It holds OpenSSL (https://www.openssl.org), under the Apache License, version 2.0.",
     "soundfile": "It holds libsndfile (https://github.com/libsndfile/libsndfile), under the GNU LGPL, version 2.1 or later.",
     "sounddevice": "It holds PortAudio (https://www.portaudio.com) on macOS and Windows, under the MIT License.",
     "pyside6-essentials": "It is Qt for Python, used here under the GNU LGPL, version 3. Sources of Qt: "

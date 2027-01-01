@@ -54,6 +54,22 @@ def wheel():
     return make
 
 
+@pytest.fixture
+def stand_ins(monkeypatch):
+    """Every model is here, and small stand-ins speak and listen in their place."""
+    from kontholab import downloads
+    from kontholab.ui import processes
+
+    start = processes._start
+    places = {"kontholab.worker": "tests.fake_worker", "kontholab.listen": "tests.fake_listen"}
+
+    def start_stand_in(parent, module, *arguments, log):
+        return start(parent, places[module], *arguments, log=log)
+
+    monkeypatch.setattr(processes, "_start", start_stand_in)
+    monkeypatch.setattr(downloads, "missing", lambda files, root: [])
+
+
 @pytest.fixture(scope="session")
 def app():
     from PySide6.QtWidgets import QApplication

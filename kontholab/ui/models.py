@@ -5,7 +5,8 @@ import shutil
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QWidget
 
-from .. import acting, catalog, paths
+from .. import acting, catalog, paths, plan
+from ..plan import Plan
 from . import widgets
 from .options import Options
 from .processes import Downloader, Package, Runner
@@ -14,15 +15,33 @@ from .widgets import Button, Check, OneLine, column, label, row, strip
 
 class Models(QObject):
     changed = Signal()
+    refused = Signal(str, str)  # the plan does not open what was asked for: a title, and what there is instead
 
-    def __init__(self, downloader: Downloader, runner: Runner, options: Options):
+    def __init__(self, downloader: Downloader, runner: Runner, options: Options, allowed: Plan):
         super().__init__(downloader.parent())
+        self.plan = allowed
         self._runner, self._options = runner, options
         self.all = catalog.offered()
         self.packages = {model.id: Package(downloader, model.id, model.download) for model in self.all}
         self.acting = Package(downloader, "acting", acting.files())  # what a voice needs to have feelings
         for package in (*self.packages.values(), self.acting):
             package.changed.connect(self.changed)
+
+    def set_plan(self, allowed: Plan) -> None:
+        self.plan = allowed
+        self.changed.emit()
+
+    def is_locked(self, model: catalog.Model) -> bool:
+        return not self.plan.opens(model.id)
+
+    def offer(self, model: catalog.Model) -> None:
+        self.refused.emit(*plan.about_model(model.name))
+
+    def fetch(self, model: catalog.Model) -> None:
+        if self.is_locked(model):
+            self.offer(model)
+        else:
+            self.packages[model.id].fetch()
 
     def is_ready(self, model: catalog.Model) -> bool:
         return not self.packages[model.id].missing
@@ -82,7 +101,7 @@ class ModelRow(QWidget):
         self._name.setContentsMargins(30, 0, 0, 0)
         self._name.setToolTip(model.summary)
         self.download = Button("", icon="save")
-        self.download.clicked.connect(self._package.fetch)
+        self.download.clicked.connect(lambda: models.fetch(model))
         self._bar = widgets.progress_bar(f"Downloading {model.name}")
         self._state = label(role="caption", wrap=True)
         self._cancel = Button("Cancel", "link")
@@ -114,12 +133,15 @@ class ModelRow(QWidget):
     def refresh(self) -> None:
         package = self._package
         missing, state = package.missing, package.state
-        self.ready = not missing
+        locked = self._models.is_locked(self.model)
+        self.ready = not missing and not locked
         self.tick.setVisible(self.ready)
         self._name.setVisible(not self.ready)
-        self.download.setVisible(not self.ready and not state and self.model.downloadable)
-        self.download.setText(widgets.size(missing))
-        self.download.setAccessibleName(f"Download {self.model.name}, {widgets.size(missing)}")
+        self.download.setVisible(not self.ready and not state and (locked or self.model.downloadable))
+        self.download.set_icon("lock" if locked else "save")
+        self.download.setText("Pro" if locked else widgets.size(missing))
+        name = self.model.name
+        self.download.setAccessibleName(f"{name} needs Pro" if locked else f"Download {name}, {widgets.size(missing)}")
         self.download.setToolTip(self.download.accessibleName())
         self._bar.setVisible(state == "downloading")
         self._bar.setValue(int(package.share * 1000))

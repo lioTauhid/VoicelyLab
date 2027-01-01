@@ -79,6 +79,8 @@ class Script(TextBox):
         if role != self.role:
             self.set_type(role)
         self.setViewportMargins(0, max(0, (self.height() - needed) // 2), 0, 0)
+        # Qt does not look at the scroll bar again when the room changes while it is being measured.
+        self.verticalScrollBar().setMaximum(max(0, needed - self.viewport().height()))
 
     def _height_in(self, role: str) -> int:
         trial = QTextDocument(self.toPlainText())
@@ -542,8 +544,8 @@ class NewVoice(QWidget):
 
     def _save(self) -> None:
         self.clip.sound.stop()
-        self._library.keep_draft(self.name.text())
-        self.saved.emit()
+        if self._library.keep_draft(self.name.text()):
+            self.saved.emit()
 
     def _start_again(self) -> None:
         self.clip.sound.stop()

@@ -13,6 +13,7 @@ from PySide6.QtGui import QDesktopServices, QPainter
 from PySide6.QtWidgets import QApplication, QGridLayout, QWidget
 
 from .. import APP_NAME, catalog, downloads, paths, runtime
+from ..plan import Plan
 from . import processes, theme, widgets
 from .options import Options
 from .widgets import Button, Check, Icon, OneLine, column, label, line, panel, row, set_tone, strip
@@ -20,9 +21,9 @@ from .widgets import Button, Check, Icon, OneLine, column, label, line, panel, r
 FIRST_CHOICE = "omnivoice"  # the best one in Bangla, and good in English
 
 
-def needed() -> bool:
+def needed(plan: Plan) -> bool:
     """Whether something must be fetched before the app is of any use."""
-    return not (runtime.ready() and catalog.ready())
+    return not (runtime.ready() and catalog.ready(plan))
 
 
 def _of(done: float, total: float) -> str:
@@ -199,8 +200,9 @@ class _Mark(QWidget):
 class Setup(QWidget):
     done = Signal()  # the app can be used now; this window closes itself after that
 
-    def __init__(self):
+    def __init__(self, plan: Plan):
         super().__init__()
+        self._plan = plan
         self.setObjectName("page")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.setWindowTitle(APP_NAME)
@@ -218,6 +220,11 @@ class Setup(QWidget):
         inside.addWidget(self._build_list())
         self._there = label(role="caption", wrap=True)
         inside.addWidget(self._there)
+        locked = len(catalog.offered()) - len(self._offered)
+        more = f"Pro adds {locked} more voice models, and they can be downloaded later."
+        self.locked = label(more, "caption", wrap=True)
+        self.locked.setVisible(locked > 0)
+        inside.addWidget(self.locked)
         inside.addStretch(1)
         layout = column(self)
         layout.addWidget(self._build_head())
@@ -237,12 +244,13 @@ class Setup(QWidget):
 
     def _collect(self) -> None:
         """What is missing, the most important first. A model is suggested only while there is none."""
+        self._offered = [model for model in catalog.offered() if self._plan.opens(model.id)]
         self.runtime = processes.Runtime(self._downloader)
         self.parts: list[Part] = [] if self.runtime.complete else [RuntimePart(self.runtime)]
         self.models: list[Part] = []
         self.others: list[Part] = []  # the models that are not suggested
-        suggest = not catalog.ready()
-        for model in catalog.offered():
+        suggest = not catalog.ready(self._plan)
+        for model in self._offered:
             package = processes.Package(self._downloader, model.id, model.download)
             if package.complete:
                 continue
@@ -263,7 +271,8 @@ class Setup(QWidget):
         words = column(gap=4)
         words.addWidget(label(f"Set up {APP_NAME}", "title"))
         about = "What makes the voices is too big to come with the app, so it is downloaded once. "
-        words.addWidget(label(about + "After that everything works on this computer, without the internet.", wrap=True))
+        about += "After that every voice is made on this computer, without the internet."
+        words.addWidget(label(about, wrap=True))
         head, mark = QWidget(), _Mark()
         inside = row(mark, gap=20, margins=(32, 28, 32, 22))
         inside.setAlignment(mark, Qt.AlignmentFlag.AlignTop)
@@ -411,7 +420,7 @@ class Setup(QWidget):
     def _show_what_is_there(self) -> None:
         missing = {part.package.item for part in self.parts if not part.package.complete}
         there = ["the runtime"] if "runtime" not in missing else []
-        there += [model.name for model in catalog.offered() if model.id not in missing]
+        there += [model.name for model in self._offered if model.id not in missing]
         there += ["the listening tools"] if "listening" not in missing else []
         self._there.setText(f"Already on this computer: {', '.join(there)}.")
         self._there.setVisible(bool(there) and not self.under_way)
@@ -423,7 +432,7 @@ class Setup(QWidget):
         unpacked = sum(one.unpacked for one in self.runtime.libraries)
         packed = sum(part.left for part in wanted if part.package is self.runtime)  # goes once it is unpacked
         peak, free = left + unpacked + downloads.SPARE_DISK, shutil.disk_usage(paths.models_dir()).free
-        speaks = catalog.ready() or any(part.tick.isChecked() for part in self.models)
+        speaks = catalog.ready(self._plan) or any(part.tick.isChecked() for part in self.models)
         stopping = any(part.package.state for part in self.parts)
         fits = peak < free
         if stopping:
@@ -442,7 +451,7 @@ class Setup(QWidget):
         set_tone(self.note, "bad" if speaks and not fits and not stopping else "")
         self.fetch.setText(f"Download {widgets.size(left)}" if left else "Finish setup")
         self.fetch.setEnabled(bool(wanted) and speaks and fits and not stopping)
-        usable = self.runtime.complete and catalog.ready()
+        usable = self.runtime.complete and catalog.ready(self._plan)
         self.fetch.setVisible(bool(wanted) or not usable)
         self.skip.setVisible(usable)
         self.skip.setEnabled(not stopping)

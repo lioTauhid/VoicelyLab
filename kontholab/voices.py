@@ -20,6 +20,7 @@ class Voice:
     warnings: list[str] = field(default_factory=list)  # quality advice shown with the voice
     clean: bool = False  # the models copy the clip without noise
     used: float = 0.0  # when it last spoke, in seconds since 1970
+    built_in: bool = False  # it came with the app, so it is not one of the user's own
 
     @property
     def folder(self) -> Path:
@@ -82,7 +83,8 @@ def save(voice: Voice) -> None:
     """Write the name, transcript and the rest; the original clip itself never changes."""
     voice.name = _clean(voice.name) or "My voice"
     voice.transcript = _clean(voice.transcript)
-    info = {key: getattr(voice, key) for key in ("name", "transcript", "seconds", "warnings", "clean", "used")}
+    kept = ("name", "transcript", "seconds", "warnings", "clean", "used", "built_in")
+    info = {key: getattr(voice, key) for key in kept}
     (voice.folder / "voice.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
     (voice.folder / DRAFT).unlink(missing_ok=True)
 
@@ -103,7 +105,8 @@ def load_all() -> list[Voice]:
         try:
             data = json.loads(info.read_text(encoding="utf-8"))
             known = (data[key] for key in ("name", "transcript", "seconds", "warnings"))
-            voice = Voice(info.parent.name, *known, clean=data.get("clean", False), used=data.get("used", 0.0))
+            later = {key: data[key] for key in ("clean", "used", "built_in") if key in data}  # not in old files
+            voice = Voice(info.parent.name, *known, **later)
         except (OSError, ValueError, KeyError):
             continue
         if voice.original.is_file():
